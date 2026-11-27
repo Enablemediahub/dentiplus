@@ -1108,7 +1108,22 @@ export function ReceptionPaymentsPage({
   const items = billing?.items ?? [];
   const history = billing?.history ?? [];
   const insuranceItems = insurance?.items ?? [];
-  const filteredHistory = history.filter((item) => {
+  const insuranceHistory = insuranceItems.map((item) => ({
+    historyKey: `insurance-${item.id}`,
+    isInsurance: true,
+    receiptNumber: item.receiptNumber || `INS-${item.id}`,
+    bill: item.bill,
+    patientName: item.patientName,
+    paymentMethod: 'Insurance',
+    paidAmount: Number(item.coveredAmount ?? 0),
+    paidAmountLabel: item.coveredAmountLabel || formatCurrency(item.coveredAmount),
+    paymentDate: item.createdAt ?? '',
+    dateLabel: item.createdAtLabel ?? '',
+    totalAmountLabel: item.billAmountLabel || formatCurrency(item.billAmount),
+    remainingAmountLabel: item.balanceLabel || formatCurrency(item.balance),
+    status: item.status,
+  }));
+  const filteredHistory = [...history, ...insuranceHistory].filter((item) => {
     const normalizedMethod = String(item.paymentMethod ?? '').toLowerCase();
     const matchesMethod = methodFilter === 'all'
       || (methodFilter === 'cash' && normalizedMethod.includes('cash'))
@@ -1121,8 +1136,8 @@ export function ReceptionPaymentsPage({
       && inDateRange(item.paymentDate, startDate, endDate)
       && matchesHistorySearch(item, historySearch);
   });
-  const rangeInsuranceTotal = insuranceItems.reduce((sum, item) => (
-    inDateRange(item.createdAt, startDate, endDate) ? sum + Number(item.coveredAmount ?? 0) : sum
+  const rangeInsuranceTotal = filteredHistory.reduce((sum, item) => (
+    item.isInsurance ? sum + Number(item.paidAmount ?? 0) : sum
   ), 0);
   const historyTotalPages = Math.max(1, Math.ceil(filteredHistory.length / historyRowsPerPage));
   const currentHistoryPage = clampPage(historyPage, historyTotalPages);
@@ -1134,8 +1149,11 @@ export function ReceptionPaymentsPage({
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / billRowsPerPage));
   const currentPage = clampPage(page, totalPages);
   const paginatedItems = filteredItems.slice((currentPage - 1) * billRowsPerPage, currentPage * billRowsPerPage);
-  const filteredSalesTotal = filteredHistory.reduce((sum, item) => sum + Number(item.paidAmount ?? 0), 0);
-  const filteredSalesBalance = filteredHistory.reduce((sum, item) => {
+  const filteredSalesTotal = filteredHistory.reduce((sum, item) => (
+    !item.isInsurance ? sum + Number(item.paidAmount ?? 0) : sum
+  ), 0);
+  const filteredPaymentsTotal = filteredSalesTotal + rangeInsuranceTotal;
+  const filteredSalesBalance = [...new Map(filteredHistory.map((item) => [item.receiptNumber, item])).values()].reduce((sum, item) => {
     const numeric = Number.parseFloat(String(item.remainingAmountLabel ?? '0').replace(/[^0-9.-]/g, ''));
     return sum + (Number.isFinite(numeric) ? numeric : 0);
   }, 0);
@@ -1187,7 +1205,7 @@ export function ReceptionPaymentsPage({
     {
       label: 'Sales Records',
       value: String(filteredHistory.length),
-      trend: 'Receipt rows inside the selected range',
+      trend: 'Payment rows inside the selected range',
       icon: 'receipt',
     },
     {
@@ -1226,7 +1244,7 @@ export function ReceptionPaymentsPage({
       item.dateLabel,
     ]));
 
-    rows.push(['', '', '', 'TOTAL SALES', formatCurrency(filteredSalesTotal), '', formatCurrency(filteredSalesBalance), selectedRangeLabel]);
+    rows.push(['', '', '', 'TOTAL SALES', formatCurrency(filteredPaymentsTotal), '', formatCurrency(filteredSalesBalance), selectedRangeLabel]);
 
     downloadBlob(
       createExcelBlob('Dentiplus Sales Report', ['Receipt', 'Bill', 'Patient', 'Method', 'Paid', 'Total Bill', 'Balance', 'Date'], rows),
@@ -1250,7 +1268,7 @@ export function ReceptionPaymentsPage({
         item.dateLabel,
       ]),
       [
-        { label: 'Total Sales', value: formatCurrency(filteredSalesTotal) },
+        { label: 'Total Sales', value: formatCurrency(filteredPaymentsTotal) },
         { label: 'Balance', value: formatCurrency(filteredSalesBalance) },
       ],
     );
@@ -1467,7 +1485,7 @@ export function ReceptionPaymentsPage({
             </thead>
             <tbody>
               {paginatedHistory.length ? paginatedHistory.map((item) => (
-                <tr key={`sales-history-${item.receiptNumber}`}>
+                <tr key={`sales-history-${item.historyKey ?? item.receiptNumber}`}>
                   <td>{item.receiptNumber}</td>
                   <td>{item.bill}</td>
                   <td><strong>{item.patientName}</strong></td>
@@ -1486,7 +1504,7 @@ export function ReceptionPaymentsPage({
             <tfoot>
               <tr className="table-total-row">
                 <td colSpan="4">Totals</td>
-                <td><strong>{formatCurrency(filteredSalesTotal)}</strong></td>
+                <td><strong>{formatCurrency(filteredPaymentsTotal)}</strong></td>
                 <td>-</td>
                 <td className="table-balance-negative"><strong>{formatCurrency(filteredSalesBalance)}</strong></td>
                 <td>{selectedRangeLabel}</td>

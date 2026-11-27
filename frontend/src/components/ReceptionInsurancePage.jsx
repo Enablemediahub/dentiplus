@@ -447,6 +447,7 @@ export function ReceptionInsurancePage({ data, onCreateInsuranceName, onDeleteIn
               <tr>
                 <th>Bill</th>
                 <th>Patient</th>
+                <th>Payment date</th>
                 <th>Insurance</th>
                 <th>Covered</th>
                 <th>Balance</th>
@@ -462,6 +463,7 @@ export function ReceptionInsurancePage({ data, onCreateInsuranceName, onDeleteIn
                     <span className="table-subcopy">{item.billTypeLabel}</span>
                   </td>
                   <td>{item.patientName}</td>
+                  <td>{item.createdAtLabel || '-'}</td>
                   <td>
                     <strong>{item.insuranceType}</strong>
                     <span className="table-subcopy">{item.company || item.insuranceNumber}</span>
@@ -477,7 +479,7 @@ export function ReceptionInsurancePage({ data, onCreateInsuranceName, onDeleteIn
                 </tr>
               )) : (
                 <tr>
-                  <td colSpan="7">No insurance records match the current search and filters.</td>
+                  <td colSpan="8">No insurance records match the current search and filters.</td>
                 </tr>
               )}
             </tbody>

@@ -452,12 +452,25 @@ final class DashboardController extends Controller
                     COALESCE(SUM(hi.insurance_covered_amount), 0) AS total
                  FROM health_insurance hi
                  LEFT JOIN billing_records br ON br.id = hi.billing_id
-                 LEFT JOIN staff_branches sb ON sb.staff_id = br.dentist_id
-                 WHERE COALESCE(NULLIF(br.branch, ''), sb.branch, '') = :branch
+                 WHERE (
+                    NULLIF(br.branch, '') = :billing_branch
+                    OR (NULLIF(br.branch, '') IS NULL AND EXISTS (
+                        SELECT 1
+                        FROM staff_branches sb
+                        WHERE sb.staff_id = br.dentist_id
+                          AND sb.branch = :staff_branch
+                    ))
+                    OR (NULLIF(br.branch, '') IS NULL AND NOT EXISTS (
+                        SELECT 1
+                        FROM staff_branches sb
+                        WHERE sb.staff_id = br.dentist_id
+                    ))
+                 )
                    AND DATE(hi.created_at) = CURDATE()"
             );
             $statement->execute([
-                'branch' => $branch,
+                'billing_branch' => $branch,
+                'staff_branch' => $branch,
             ]);
 
             return (float) ($statement->fetchColumn() ?: 0);

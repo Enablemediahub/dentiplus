@@ -1,14 +1,17 @@
 Dentiplus incremental Hostinger upload
-Last updated: 2026-10-20 20:13 UTC
+Last updated: 2026-11-26 12:38 UTC
 
 Package folder: tmp/hostinger-package
 
-Upload only these updated files to the matching paths in the existing Hostinger deployment:
+Upload only these files from the package to the matching paths in the existing Hostinger deployment:
 
-1. app/Http/Controllers/Controller.php
-2. public_html/assets/index-t2VwOd_d.js
-3. public_html/index.html
+1. app/Http/Controllers/DashboardController.php
+2. app/Http/Controllers/InsuranceController.php
+3. public_html/assets/index-BtqlB1z2.js
+4. public_html/index.html
 
-Upload the PHP controller and new JavaScript asset first. Upload public_html/index.html last so it only references the new asset after that asset is present.
+In FileZilla, upload both PHP controllers and the new JavaScript asset first. Upload public_html/index.html last so it only references an asset that is already present. The CSS bundle is unchanged and does not need to be uploaded again.
 
-Do not upload .env. Keep existing assets; the old JavaScript bundle can remain on the server.
+Do not upload .env, run logs, local scripts, or old hashed assets. Keep the existing deployed assets; the old JavaScript and CSS bundles can remain on the server.
+
+This update includes insurance payments in the sales-ledger filter and corrects receptionist dashboard insurance totals for branch-scoped records.

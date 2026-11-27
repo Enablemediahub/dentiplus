@@ -10,14 +10,14 @@ Contents
 - .env.hostinger.example
 
 Suggested upload flow
-1. Upload the PHP app folders in this package root directly into your Hostinger target folder.
-2. The compiled frontend is already inside public_html/ as index.html, assets/, favicon, and logos.
-3. .env is included as a production starter. Fill in DB_USERNAME and DB_PASSWORD before or after upload.
-4. .env.hostinger.example is included as a clean backup template if you want to start over.
+1. For an existing Hostinger site, follow ../hostinger-upload-changes.txt and upload only the listed changed files.
+2. Upload new JavaScript and CSS assets before uploading public_html/index.html. Keep old hashed assets on the server.
+3. Never upload .env during an incremental sync. Keep the existing server-side .env unchanged.
+4. For a new installation, the compiled frontend is in public_html/ and .env.hostinger.example is a template; configure the server environment deliberately before deployment.
 5. Point the domain or subfolder document root to this package's public_html/ folder whenever Hostinger allows it.
-6. If Hostinger points the domain to the package root instead, the package-level .htaccess and index.php now forward requests into public_html/.
+6. If Hostinger points the domain to the package root instead, the package-level .htaccess and index.php forward requests into public_html/.
 
 Notes
-- The package .env is generated from backend/.env.hostinger.example, not copied from your local machine.
+- The package .env is generated from backend/.env.hostinger.example, not copied from your local machine. Do not include it in incremental FileZilla uploads.
 - No Node.js is needed on Hostinger. React is prebuilt and served as static files from public_html/.
 - The public_html/ folder is the only web root the server needs.

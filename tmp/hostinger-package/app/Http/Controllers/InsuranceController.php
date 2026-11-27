@@ -251,6 +251,7 @@ final class InsuranceController extends Controller
             return [
                 'id' => (int) ($row['id'] ?? 0),
                 'billingId' => isset($row['billing_id']) ? (int) $row['billing_id'] : 0,
+                'receiptNumber' => (string) ($row['receipt_number'] ?? ''),
                 'bill' => isset($row['billing_id']) ? sprintf('INV-%05d', (int) ($row['billing_id'] ?? 0)) : '-',
                 'patientName' => $patientName !== '' ? $patientName : 'Unknown patient',
                 'insuranceType' => (string) ($row['insurance_type'] ?? ''),
