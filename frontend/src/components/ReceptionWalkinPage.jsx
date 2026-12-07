@@ -4,6 +4,13 @@ import { DateInputField } from './DateInputField';
 import { PortalIcon } from './PortalIcon';
 import { displayDateToIso, normalizeDateEntry } from '../lib/dateInput';
 import { matchesSearchText } from '../lib/search';
+import { WalkinPaymentFields } from './WalkinPaymentFields';
+import {
+  createEmptyWalkinPayment,
+  isWalkinPaymentReady,
+  resolveFrontdeskFees,
+  updateWalkinPayment,
+} from '../lib/frontdeskFees';
 
 function formatPhoneNumber(value) {
   const digits = String(value ?? '').replace(/\D/g, '');
@@ -64,13 +71,17 @@ function clampPage(page, totalPages) {
   return Math.min(Math.max(page, 1), totalPages);
 }
 
-function AssignFromWalkinModal({ dentists, isOpen, onClose, onSuccess, onSubmit, patient }) {
+function AssignFromWalkinModal({ dentists, insuranceCatalog, isOpen, onClose, onSuccess, onSubmit, patient }) {
   const [form, setForm] = React.useState({
     dentist_id: '',
     assignment_visit_reason: '',
   });
   const [saving, setSaving] = React.useState(false);
   const [feedback, setFeedback] = React.useState('');
+  const [payment, setPayment] = React.useState(() => createEmptyWalkinPayment());
+  const fees = resolveFrontdeskFees(patient);
+  const paymentReady = isWalkinPaymentReady(fees, payment);
+  const assignmentReady = Boolean(form.dentist_id && form.assignment_visit_reason.trim());
 
   React.useEffect(() => {
     if (!isOpen) {
@@ -81,6 +92,10 @@ function AssignFromWalkinModal({ dentists, isOpen, onClose, onSuccess, onSubmit,
       dentist_id: '',
       assignment_visit_reason: patient?.visitReason ?? patient?.rawVisitReason ?? '',
     });
+    const fees = resolveFrontdeskFees(patient);
+    setPayment(createEmptyWalkinPayment(
+      Number(fees.registrationFee) + Number(fees.consultationFee) > 0 ? '' : '0',
+    ));
     setFeedback('');
   }, [isOpen, patient]);
 
@@ -103,6 +118,7 @@ function AssignFromWalkinModal({ dentists, isOpen, onClose, onSuccess, onSubmit,
         patient_id: Number(patient.id),
         dentist_id: Number(form.dentist_id),
         assignment_visit_reason: form.assignment_visit_reason,
+        ...payment,
       });
       onSuccess?.(response);
       onClose();
@@ -173,10 +189,20 @@ function AssignFromWalkinModal({ dentists, isOpen, onClose, onSuccess, onSubmit,
             </label>
           </div>
 
+          <WalkinPaymentFields
+            fees={fees}
+            insuranceCatalog={insuranceCatalog}
+            onChange={(event) => {
+              const { name, value } = event.target;
+              setPayment((current) => updateWalkinPayment(current, name, value));
+            }}
+            payment={payment}
+          />
+
           {feedback ? <p className="form-error">{feedback}</p> : null}
 
           <div className="workspace-card__actions">
-            <button className="primary-button" disabled={saving} type="submit">
+            <button className="primary-button" disabled={saving || !assignmentReady || !paymentReady} type="submit">
               {saving ? 'Assigning patient...' : 'Assign patient'}
             </button>
           </div>
@@ -189,6 +215,7 @@ function AssignFromWalkinModal({ dentists, isOpen, onClose, onSuccess, onSubmit,
 export function ReceptionWalkinPage({
   appointments,
   assignments,
+  insurance,
   onAssignPatient,
   onCreateAppointment,
   onRegisterPatient,
@@ -209,6 +236,7 @@ export function ReceptionWalkinPage({
   const allPatients = patients?.items ?? [];
   const filteredPatients = searchPatients(allPatients, search, startDate, endDate);
   const dentists = assignments?.dentists ?? appointments?.dentists ?? [];
+  const insuranceCatalog = insurance?.catalog ?? [];
   const totalPages = Math.max(1, Math.ceil(filteredPatients.length / rowsPerPage));
   const currentPage = clampPage(page, totalPages);
   const paginatedPatients = filteredPatients.slice(
@@ -250,7 +278,7 @@ export function ReceptionWalkinPage({
           </div>
         </div>
 
-        {successMessage ? <p className="form-success">{successMessage}</p> : null}
+        {successMessage ? <p aria-live="polite" className="form-success" role="status">{successMessage}</p> : null}
 
         <div className="reception-filter-strip">
           <label className="field-block reception-inline-field reception-search-field reception-walkin-search">
@@ -379,9 +407,14 @@ export function ReceptionWalkinPage({
       </section>
 
       <WalkinRegistrationModal
+        insuranceCatalog={insuranceCatalog}
         isOpen={isRegistrationOpen}
         onClose={() => setIsRegistrationOpen(false)}
-        onSuccess={(response) => setSuccessMessage(response?.message ?? 'Patient registered successfully.')}
+        onSuccess={(response) => setSuccessMessage([
+          response?.message ?? 'Patient registered successfully.',
+          response?.refreshWarning,
+          response?.receiptWarning,
+        ].filter(Boolean).join(' '))}
         onSubmit={onRegisterPatient}
       />
       <AppointmentBookingModal
@@ -395,9 +428,14 @@ export function ReceptionWalkinPage({
       />
       <AssignFromWalkinModal
         dentists={dentists}
+        insuranceCatalog={insuranceCatalog}
         isOpen={isAssignOpen}
         onClose={() => setIsAssignOpen(false)}
-        onSuccess={(response) => setSuccessMessage(response?.message ?? 'Patient assigned successfully.')}
+        onSuccess={(response) => setSuccessMessage([
+          response?.message ?? 'Patient assigned successfully.',
+          response?.refreshWarning,
+          response?.receiptWarning,
+        ].filter(Boolean).join(' '))}
         onSubmit={onAssignPatient}
         patient={assignPatient}
       />

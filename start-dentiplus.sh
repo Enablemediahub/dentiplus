@@ -97,7 +97,7 @@ nohup "$NODE" "$VITE_CLI" "$FRONTEND_ROOT" --host 0.0.0.0 --port 5176 --strictPo
 frontend_pid=$!
 printf '%s\n' "$frontend_pid" >"$FRONTEND_PID_FILE"
 
-nohup "$PHP" -S 127.0.0.1:8000 -t "$ROOT/backend/public" "$ROUTER" \
+nohup "$PHP" -d auto_prepend_file= -S 127.0.0.1:8000 -t "$ROOT/backend/public" "$ROUTER" \
     >"$RUN_LOGS/backend.out.log" 2>"$RUN_LOGS/backend.err.log" \
     </dev/null &
 backend_pid=$!

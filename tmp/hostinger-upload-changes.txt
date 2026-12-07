@@ -1,17 +1,20 @@
 Dentiplus incremental Hostinger upload
-Last updated: 2026-11-26 12:38 UTC
+Last updated: 2026-12-07
 
 Package folder: tmp/hostinger-package
 
 Upload only these files from the package to the matching paths in the existing Hostinger deployment:
 
-1. app/Http/Controllers/DashboardController.php
-2. app/Http/Controllers/InsuranceController.php
-3. public_html/assets/index-BtqlB1z2.js
-4. public_html/index.html
+1. app/Support/WalkinBilling.php
+2. app/Http/Controllers/PatientController.php
+3. app/Http/Controllers/AssignmentController.php
+4. app/Http/Controllers/BillingController.php
+5. public_html/assets/index-GnAgeNXy.js
+6. public_html/assets/index-PS4M3ac6.css
+7. public_html/index.html
 
-In FileZilla, upload both PHP controllers and the new JavaScript asset first. Upload public_html/index.html last so it only references an asset that is already present. The CSS bundle is unchanged and does not need to be uploaded again.
+Upload the backend helper and controllers first, then both hashed frontend assets. Upload public_html/index.html last so it only references assets already present on the server. Keep old hashed assets on the server for cached pages.
 
-Do not upload .env, run logs, local scripts, or old hashed assets. Keep the existing deployed assets; the old JavaScript and CSS bundles can remain on the server.
+This update includes transactional walk-in billing and receipt creation, optional visit reason/history/referral details, automatic printing of two copies for successful billed registrations and assignments, and receptionist/dentist report filters that match the names shown in the table without branch-join row duplication. Browser print confirmation may still be required.
 
-This update includes insurance payments in the sales-ledger filter and corrects receptionist dashboard insurance totals for branch-scoped records.
+Do not upload .env, .env.example, .env.hostinger.example, local logs, or local startup scripts. Keep the existing server-side .env unchanged.

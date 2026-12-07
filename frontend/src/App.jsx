@@ -20,7 +20,7 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { ReceptionAppointmentsPage } from './components/ReceptionAppointmentsPage';
 import { ReceptionWalkinPage } from './components/ReceptionWalkinPage';
 import { ReceptionAssignPatientPage } from './components/ReceptionAssignPatientPage';
-import { ReceptionPaymentsPage } from './components/ReceptionPaymentsPage';
+import { printThermalReceipt, ReceptionPaymentsPage } from './components/ReceptionPaymentsPage';
 import { ReceptionProcedureBillsPage } from './components/ReceptionProcedureBillsPage';
 import { ReceptionPatientDatabasePage } from './components/ReceptionPatientDatabasePage';
 import { ReceptionCustomerServicePage } from './components/ReceptionCustomerServicePage';
@@ -38,6 +38,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { AdminStoreMonitorPage } from './components/AdminStoreMonitorPage';
 import { AdminProcedureChargesPage } from './components/AdminProcedureChargesPage';
 import { AdminDeletionAuditPage } from './components/AdminDeletionAuditPage';
+import { PatientAssignmentReportsPage } from './components/PatientAssignmentReportsPage';
 
 const THEME_KEY = 'edental-theme';
 const ADMIN_BRANCH_FILTER_KEY = 'dentiplus-admin-dashboard-branch';
@@ -95,7 +96,7 @@ function useDentiplusPortal() {
     );
 
     if (role === 'admin') {
-      const [dashboard, settings, appointments, patients, billing, messages, expenses, insurance, store, staff, assignments, procedureCharges, activityLog] = await Promise.all([
+      const [dashboard, settings, appointments, patients, billing, messages, expenses, insurance, store, staff, staffDirectory, assignments, procedureCharges, activityLog] = await Promise.all([
         api.dashboard(activeToken, dashboardBranch),
         api.settings(activeToken),
         api.appointments(activeToken, dashboardBranch),
@@ -106,6 +107,7 @@ function useDentiplusPortal() {
         api.insurance(activeToken, dashboardBranch),
         api.store(activeToken, dashboardBranch),
         api.staff(activeToken, dashboardBranch),
+        api.staff(activeToken),
         api.assignments(activeToken, dashboardBranch),
         api.procedureCharges(activeToken),
         api.activityLog(activeToken, dashboardBranch),
@@ -127,6 +129,7 @@ function useDentiplusPortal() {
           insurance,
           store,
           staff,
+          staffDirectory,
           activityLog,
         },
         assignments,
@@ -547,7 +550,15 @@ function useDentiplusPortal() {
     }
 
     const response = await api.createPatient(token, values);
-    await refreshReceptionWorkspace(token);
+    try {
+      await refreshReceptionWorkspace(token);
+    } catch (error) {
+      const refreshError = error instanceof Error ? error.message : 'An unexpected refresh error occurred.';
+      return {
+        ...response,
+        refreshWarning: `The patient and payment were saved, but the register could not refresh. Reload the page to see the new record. ${refreshError}`,
+      };
+    }
 
     return response;
   }
@@ -558,7 +569,15 @@ function useDentiplusPortal() {
     }
 
     const response = await api.createAssignment(token, values);
-    await refreshReceptionWorkspace(token);
+    try {
+      await refreshReceptionWorkspace(token);
+    } catch (error) {
+      const refreshError = error instanceof Error ? error.message : 'An unexpected refresh error occurred.';
+      return {
+        ...response,
+        refreshWarning: `The assignment and payment were saved, but the queue could not refresh. Reload the page to see the updated record. ${refreshError}`,
+      };
+    }
 
     return response;
   }
@@ -690,6 +709,58 @@ function useDentiplusPortal() {
     }
 
     return api.receipt(token, receiptNumber);
+  }
+
+  async function submitAndPrintReceipt(submit, values) {
+    const shouldPrint = Number(values?.payment_amount ?? 0) > 0;
+    const popup = shouldPrint ? window.open('', '_blank', 'width=420,height=720') : null;
+    if (popup) {
+      popup.document.write('<!doctype html><title>Preparing receipt</title><p>Preparing receipt...</p>');
+      popup.document.close();
+    }
+
+    let response;
+    try {
+      response = await submit(values);
+    } catch (error) {
+      if (popup && !popup.closed) {
+        popup.close();
+      }
+      throw error;
+    }
+
+    const receiptNumber = response?.bill?.receiptNumber;
+    if (!receiptNumber) {
+      if (popup && !popup.closed) {
+        popup.close();
+      }
+      return response;
+    }
+
+    if (!popup) {
+      return {
+        ...response,
+        receiptWarning: 'Payment was recorded, but the browser blocked the automatic receipt popup. Allow pop-ups to print it, or reprint it from Past Receipts.',
+      };
+    }
+
+    try {
+      const receipt = await handleLoadReceipt(receiptNumber);
+      if (!printThermalReceipt(receipt, 2, popup)) {
+        throw new Error('The receipt print window is no longer available.');
+      }
+    } catch (error) {
+      if (!popup.closed) {
+        popup.close();
+      }
+      const detail = error instanceof Error ? ` ${error.message}` : '';
+      return {
+        ...response,
+        receiptWarning: `Payment was recorded, but the receipt could not be printed automatically.${detail}`,
+      };
+    }
+
+    return response;
   }
 
   async function handleLoadMedicalRecords(patientId) {
@@ -1115,6 +1186,7 @@ function useDentiplusPortal() {
     handleLoadMedicalRecords,
     handleLoadPrescriptions,
     handleLoadReceipt,
+    submitAndPrintReceipt,
     handleCreateMedicalRecord,
     handleUpdateMedicalRecord,
     handleCreatePrescription,
@@ -1179,6 +1251,7 @@ function AppWorkspace({
   onLoadMedicalRecords,
   onLoadPrescriptions,
   onLoadReceipt,
+  submitAndPrintReceipt,
   onUpdatePatient,
   onDeletePatient,
   onCreateCustomerTemplate,
@@ -1401,7 +1474,8 @@ function AppWorkspace({
       role === 'receptionist' ? (
         <ReceptionAssignPatientPage
           assignments={assignmentsData}
-          onAssignPatient={onAssignPatient}
+          insurance={portalData?.insurance}
+          onAssignPatient={(values) => submitAndPrintReceipt(handleAssignPatient, values)}
           onCompleteAssignment={onCompleteAssignment}
         />
       ) : (
@@ -1431,14 +1505,23 @@ function AppWorkspace({
         </div>
       )
     ),
+    reports: (
+      <PatientAssignmentReportsPage
+        assignments={assignmentsData?.reportItems ? { ...assignmentsData, items: assignmentsData.reportItems } : assignmentsData}
+        currentUser={user.name}
+        role={role}
+        staff={portalData?.staffDirectory ?? portalData?.staff}
+      />
+    ),
     'walkin-registration': (
       role === 'receptionist' ? (
         <ReceptionWalkinPage
           appointments={portalData?.appointments}
           assignments={assignmentsData}
-          onAssignPatient={onAssignPatient}
+          insurance={portalData?.insurance}
+          onAssignPatient={(values) => submitAndPrintReceipt(handleAssignPatient, values)}
           onCreateAppointment={onCreateAppointment}
-          onRegisterPatient={onRegisterPatient}
+          onRegisterPatient={(values) => submitAndPrintReceipt(handleRegisterPatient, values)}
           patients={portalData?.patients}
         />
       ) : (
@@ -1998,6 +2081,7 @@ export default function App() {
     handleCompleteAssignment,
     handleLogin,
     handleLoadReceipt,
+    submitAndPrintReceipt,
     handleLoadMedicalRecords,
     handleLoadPrescriptions,
     handleLogout,
@@ -2064,6 +2148,7 @@ export default function App() {
       onLoadMedicalRecords={handleLoadMedicalRecords}
       onLoadPrescriptions={handleLoadPrescriptions}
       onLoadReceipt={handleLoadReceipt}
+      submitAndPrintReceipt={submitAndPrintReceipt}
       onUpdatePatient={handleUpdatePatient}
       onDeletePatient={handleDeletePatient}
       onCreateCustomerTemplate={handleCreateCustomerTemplate}

@@ -83,7 +83,7 @@ $frontendProcess = Start-Process `
 
 $backendProcess = Start-Process `
     -FilePath $php `
-    -ArgumentList '-S', '127.0.0.1:8000', '-t', 'backend/public', 'backend/public/router.php' `
+    -ArgumentList '-d', 'auto_prepend_file=', '-S', '127.0.0.1:8000', '-t', 'backend/public', 'backend/public/router.php' `
     -WorkingDirectory $root `
     -WindowStyle Hidden `
     -RedirectStandardOutput $backendOut `

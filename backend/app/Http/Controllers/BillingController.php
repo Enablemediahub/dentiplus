@@ -8,6 +8,7 @@ use App\Support\Auth;
 use App\Support\Database;
 use App\Support\Request;
 use App\Support\Response;
+use App\Support\WalkinBilling;
 use PDO;
 use Throwable;
 
@@ -29,6 +30,11 @@ final class BillingController extends Controller
             'items' => $this->openBills($pdo, $role, $staffId, $branch),
             'history' => $this->paymentHistory($pdo, $role, $staffId, $branch),
         ]);
+    }
+
+    public function ensureWalkinBillingSchema(PDO $pdo): void
+    {
+        $this->ensureSchema($pdo);
     }
 
     public function storeFrontdeskBill(): void
@@ -340,7 +346,7 @@ final class BillingController extends Controller
             $validatedPayments,
             static fn (array $payment): bool => ($payment['method'] ?? '') !== 'insurance',
         ));
-        $receiptNumber = ($usesInsurance || $nonInsurancePayments !== []) ? $this->nextReceiptNumber($pdo) : '';
+        $receiptNumber = ($usesInsurance || $nonInsurancePayments !== []) ? WalkinBilling::nextReceiptNumber($pdo) : '';
 
         $pdo->beginTransaction();
 
@@ -407,7 +413,7 @@ final class BillingController extends Controller
                     )'
                 );
                 $paymentsNewInsert->execute([
-                    'payment_id' => $this->nextPaymentReference(),
+                    'payment_id' => WalkinBilling::nextPaymentReference(),
                     'billing_id' => $billingId,
                     'amount' => $payment['amount'],
                 ]);
@@ -1174,31 +1180,6 @@ final class BillingController extends Controller
             $patient['other_names'] ?? '',
             $patient['last_name'] ?? '',
         ])));
-    }
-
-    private function nextReceiptNumber(PDO $pdo): string
-    {
-        $prefix = 'EDC/RCPT-';
-        $statement = $pdo->query(
-            "SELECT receipt_number
-             FROM receipts
-             WHERE receipt_number LIKE 'EDC/RCPT-%'
-             ORDER BY id DESC
-             LIMIT 1"
-        );
-        $lastReceipt = (string) ($statement->fetchColumn() ?: '');
-        $nextNumber = 1;
-
-        if ($lastReceipt !== '' && preg_match('/(\d+)$/', $lastReceipt, $matches)) {
-            $nextNumber = ((int) $matches[1]) + 1;
-        }
-
-        return $prefix . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
-    }
-
-    private function nextPaymentReference(): string
-    {
-        return 'PAY-' . str_pad((string) (int) fmod(microtime(true) * 10000, 100000000), 8, '0', STR_PAD_LEFT);
     }
 
     private function appendPaymentNotes(string $existingNotes, array $payments): string

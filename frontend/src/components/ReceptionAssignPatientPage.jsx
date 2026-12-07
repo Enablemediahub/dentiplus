@@ -1,6 +1,13 @@
 import React from 'react';
 import { PortalIcon } from './PortalIcon';
 import { matchesSearchText } from '../lib/search';
+import { WalkinPaymentFields } from './WalkinPaymentFields';
+import {
+  createEmptyWalkinPayment,
+  isWalkinPaymentReady,
+  resolveFrontdeskFees,
+  updateWalkinPayment,
+} from '../lib/frontdeskFees';
 
 function formatPhoneNumber(value) {
   const digits = String(value ?? '').replace(/\D/g, '');
@@ -46,7 +53,7 @@ function clampPage(page, totalPages) {
   return Math.min(Math.max(page, 1), totalPages);
 }
 
-function AssignPatientModal({ candidatePatients, dentists, isOpen, onClose, onSuccess, onSubmit }) {
+function AssignPatientModal({ candidatePatients, dentists, insuranceCatalog, isOpen, onClose, onSuccess, onSubmit }) {
   const [form, setForm] = React.useState({
     patient_id: '',
     dentist_id: '',
@@ -55,6 +62,15 @@ function AssignPatientModal({ candidatePatients, dentists, isOpen, onClose, onSu
   const [saving, setSaving] = React.useState(false);
   const [feedback, setFeedback] = React.useState('');
   const [patientSearch, setPatientSearch] = React.useState('');
+  const [payment, setPayment] = React.useState(() => createEmptyWalkinPayment('0'));
+  const selectedPatient = candidatePatients.find((patient) => String(patient.id) === form.patient_id);
+  const fees = resolveFrontdeskFees(selectedPatient);
+  const paymentReady = isWalkinPaymentReady(fees, payment);
+  const assignmentReady = Boolean(
+    form.patient_id
+    && form.dentist_id
+    && form.assignment_visit_reason.trim()
+  );
 
   React.useEffect(() => {
     if (isOpen) {
@@ -65,8 +81,14 @@ function AssignPatientModal({ candidatePatients, dentists, isOpen, onClose, onSu
       });
       setPatientSearch('');
       setFeedback('');
+      setPayment(createEmptyWalkinPayment('0'));
     }
   }, [isOpen]);
+
+  React.useEffect(() => {
+    const total = Number(fees.registrationFee) + Number(fees.consultationFee);
+    setPayment(createEmptyWalkinPayment(total > 0 ? '' : '0'));
+  }, [form.patient_id, selectedPatient?.lastVisitAt, fees.registrationFee, fees.consultationFee]);
 
   if (!isOpen) {
     return null;
@@ -79,6 +101,11 @@ function AssignPatientModal({ candidatePatients, dentists, isOpen, onClose, onSu
     setForm((current) => ({ ...current, [name]: value }));
   }
 
+  function updatePayment(event) {
+    const { name, value } = event.target;
+    setPayment((current) => updateWalkinPayment(current, name, value));
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setSaving(true);
@@ -89,6 +116,7 @@ function AssignPatientModal({ candidatePatients, dentists, isOpen, onClose, onSu
         patient_id: Number(form.patient_id),
         dentist_id: Number(form.dentist_id),
         assignment_visit_reason: form.assignment_visit_reason,
+        ...payment,
       });
       onSuccess?.(response);
       onClose();
@@ -171,10 +199,21 @@ function AssignPatientModal({ candidatePatients, dentists, isOpen, onClose, onSu
             </label>
           </div>
 
+          <WalkinPaymentFields
+            fees={fees}
+            insuranceCatalog={insuranceCatalog}
+            onChange={updatePayment}
+            payment={payment}
+          />
+
           {feedback ? <p className="form-error">{feedback}</p> : null}
 
           <div className="workspace-card__actions">
-            <button className="primary-button assign-patient-submit" disabled={saving} type="submit">
+            <button
+              className="primary-button assign-patient-submit"
+              disabled={saving || !assignmentReady || !paymentReady}
+              type="submit"
+            >
               {saving ? 'Assigning patient...' : 'Assign patient'}
             </button>
           </div>
@@ -184,7 +223,7 @@ function AssignPatientModal({ candidatePatients, dentists, isOpen, onClose, onSu
   );
 }
 
-export function ReceptionAssignPatientPage({ assignments, onAssignPatient, onCompleteAssignment }) {
+export function ReceptionAssignPatientPage({ assignments, insurance, onAssignPatient, onCompleteAssignment }) {
   const [search, setSearch] = React.useState('');
   const [successMessage, setSuccessMessage] = React.useState('');
   const [isModalOpen, setIsModalOpen] = React.useState(false);
@@ -240,7 +279,7 @@ export function ReceptionAssignPatientPage({ assignments, onAssignPatient, onCom
         </div>
 
         <div className="reception-filter-strip">
-          {successMessage ? <p className="form-success">{successMessage}</p> : null}
+          {successMessage ? <p aria-live="polite" className="form-success" role="status">{successMessage}</p> : null}
           <label className="field-block reception-inline-field reception-search-field">
             <span>Search waiting list</span>
             <PortalIcon className="reception-search-icon" name="search" />
@@ -365,9 +404,14 @@ export function ReceptionAssignPatientPage({ assignments, onAssignPatient, onCom
       <AssignPatientModal
         candidatePatients={candidatePatients}
         dentists={dentists}
+        insuranceCatalog={insurance?.catalog ?? []}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={(response) => setSuccessMessage(response?.message ?? 'Patient assigned successfully.')}
+        onSuccess={(response) => setSuccessMessage([
+          response?.message ?? 'Patient assigned successfully.',
+          response?.refreshWarning,
+          response?.receiptWarning,
+        ].filter(Boolean).join(' '))}
         onSubmit={onAssignPatient}
       />
     </>

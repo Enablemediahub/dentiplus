@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Support\Database;
+use App\Support\Env;
 use App\Support\Request;
 use App\Support\Response;
+use App\Support\WalkinBilling;
+use InvalidArgumentException;
 use PDO;
 use Throwable;
 
@@ -39,9 +42,16 @@ final class PatientController extends Controller
     public function store(): void
     {
         $user = $this->authUser();
+        $role = $this->normalizedRole($user);
+        if (!in_array($role, ['receptionist', 'admin'], true)) {
+            Response::json(['message' => 'Only reception or admin can register walk-in patients.'], 403);
+        }
+
         $staffId = isset($user['staff_id']) ? (int) $user['staff_id'] : 0;
+        $branch = trim((string) ($user['branch'] ?? ''));
         $payload = Request::json();
         $pdo = Database::connection();
+        (new BillingController())->ensureWalkinBillingSchema($pdo);
 
         $firstName = trim((string) ($payload['first_name'] ?? ''));
         $lastName = trim((string) ($payload['last_name'] ?? ''));
@@ -64,109 +74,142 @@ final class PatientController extends Controller
             Response::json(['message' => 'Birth date must use the YYYY-MM-DD format.'], 422);
         }
 
-        $folderId = $this->generateFolderId($pdo, $firstName, $otherNames, $lastName);
+        $fees = WalkinBilling::feesForNewPatient();
+        try {
+            $payment = WalkinBilling::validatePayment($payload, $fees);
+        } catch (InvalidArgumentException $exception) {
+            Response::json(['message' => $exception->getMessage()], 422);
+        }
 
-        $statement = $pdo->prepare(
-            'INSERT INTO patients (
-                first_name,
-                last_name,
-                other_names,
-                phone,
-                email,
-                birth_date,
-                gender,
-                address,
-                marital_status,
-                occupation,
-                employer,
-                emergency_contact_name,
-                emergency_contact_phone,
-                referral_source,
-                visit_reason,
-                assignment_visit_reason,
-                medical_history,
-                current_medications,
-                allergies,
-                dental_history,
-                last_dental_visit,
-                alcohol_use,
-                smoking,
-                pregnancy_status,
-                social_media_consent,
-                folder_id,
-                old_folder_id,
-                is_walkin,
-                receptionist_id,
-                status
-             ) VALUES (
-                :first_name,
-                :last_name,
-                :other_names,
-                :phone,
-                :email,
-                :birth_date,
-                :gender,
-                :address,
-                :marital_status,
-                :occupation,
-                :employer,
-                :emergency_contact_name,
-                :emergency_contact_phone,
-                :referral_source,
-                :visit_reason,
-                :assignment_visit_reason,
-                :medical_history,
-                :current_medications,
-                :allergies,
-                :dental_history,
-                :last_dental_visit,
-                :alcohol_use,
-                :smoking,
-                :pregnancy_status,
-                :social_media_consent,
-                :folder_id,
-                :old_folder_id,
-                :is_walkin,
-                :receptionist_id,
-                :status
-             )'
-        );
-        $statement->execute([
-            'first_name' => $firstName,
-            'last_name' => $lastName,
-            'other_names' => $otherNames !== '' ? $otherNames : null,
-            'phone' => $phone,
-            'email' => $email,
-            'birth_date' => $birthDate,
-            'gender' => $gender,
-            'address' => $address,
-            'marital_status' => $this->nullableString($payload['marital_status'] ?? null),
-            'occupation' => $this->nullableString($payload['occupation'] ?? null),
-            'employer' => $this->nullableString($payload['employer'] ?? null),
-            'emergency_contact_name' => $this->nullableString($payload['emergency_contact_name'] ?? null),
-            'emergency_contact_phone' => $this->nullableString($payload['emergency_contact_phone'] ?? null),
-            'referral_source' => $this->nullableString($payload['referral_source'] ?? null),
-            'visit_reason' => $this->nullableString($payload['visit_reason'] ?? null),
-            'assignment_visit_reason' => $this->nullableString($payload['assignment_visit_reason'] ?? null),
-            'medical_history' => $this->medicalHistoryString($payload['medical_history'] ?? null),
-            'current_medications' => $this->nullableString($payload['current_medications'] ?? null),
-            'allergies' => $this->nullableString($payload['allergies'] ?? null),
-            'dental_history' => $this->nullableString($payload['dental_history'] ?? null),
-            'last_dental_visit' => $this->nullableDate($payload['last_dental_visit'] ?? null),
-            'alcohol_use' => $this->nullableString($payload['alcohol_use'] ?? null),
-            'smoking' => $this->nullableString($payload['smoking'] ?? null),
-            'pregnancy_status' => $this->nullableString($payload['pregnancy_status'] ?? null),
-            'social_media_consent' => $this->nullableString($payload['social_media_consent'] ?? null),
-            'folder_id' => $folderId,
-            'old_folder_id' => $this->nullableString($payload['old_folder_id'] ?? null),
-            'is_walkin' => 1,
-            'receptionist_id' => $staffId > 0 ? $staffId : null,
-            'status' => 'waiting',
-        ]);
+        $pdo->beginTransaction();
+        try {
+            $folderId = $this->generateFolderId($pdo, $firstName, $otherNames, $lastName);
+            $statement = $pdo->prepare(
+                'INSERT INTO patients (
+                    first_name,
+                    last_name,
+                    other_names,
+                    phone,
+                    email,
+                    birth_date,
+                    gender,
+                    address,
+                    marital_status,
+                    occupation,
+                    employer,
+                    emergency_contact_name,
+                    emergency_contact_phone,
+                    referral_source,
+                    visit_reason,
+                    assignment_visit_reason,
+                    medical_history,
+                    current_medications,
+                    allergies,
+                    dental_history,
+                    last_dental_visit,
+                    alcohol_use,
+                    smoking,
+                    pregnancy_status,
+                    social_media_consent,
+                    folder_id,
+                    old_folder_id,
+                    is_walkin,
+                    receptionist_id,
+                    status
+                 ) VALUES (
+                    :first_name,
+                    :last_name,
+                    :other_names,
+                    :phone,
+                    :email,
+                    :birth_date,
+                    :gender,
+                    :address,
+                    :marital_status,
+                    :occupation,
+                    :employer,
+                    :emergency_contact_name,
+                    :emergency_contact_phone,
+                    :referral_source,
+                    :visit_reason,
+                    :assignment_visit_reason,
+                    :medical_history,
+                    :current_medications,
+                    :allergies,
+                    :dental_history,
+                    :last_dental_visit,
+                    :alcohol_use,
+                    :smoking,
+                    :pregnancy_status,
+                    :social_media_consent,
+                    :folder_id,
+                    :old_folder_id,
+                    :is_walkin,
+                    :receptionist_id,
+                    :status
+                 )'
+            );
+            $statement->execute([
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'other_names' => $otherNames !== '' ? $otherNames : null,
+                'phone' => $phone,
+                'email' => $email,
+                'birth_date' => $birthDate,
+                'gender' => $gender,
+                'address' => $address,
+                'marital_status' => $this->nullableString($payload['marital_status'] ?? null),
+                'occupation' => $this->nullableString($payload['occupation'] ?? null),
+                'employer' => $this->nullableString($payload['employer'] ?? null),
+                'emergency_contact_name' => $this->nullableString($payload['emergency_contact_name'] ?? null),
+                'emergency_contact_phone' => $this->nullableString($payload['emergency_contact_phone'] ?? null),
+                'referral_source' => $this->nullableString($payload['referral_source'] ?? null),
+                'visit_reason' => $this->nullableString($payload['visit_reason'] ?? null),
+                'assignment_visit_reason' => $this->nullableString($payload['assignment_visit_reason'] ?? null),
+                'medical_history' => $this->medicalHistoryString($payload['medical_history'] ?? null),
+                'current_medications' => $this->nullableString($payload['current_medications'] ?? null),
+                'allergies' => $this->nullableString($payload['allergies'] ?? null),
+                'dental_history' => $this->nullableString($payload['dental_history'] ?? null),
+                'last_dental_visit' => $this->nullableDate($payload['last_dental_visit'] ?? null),
+                'alcohol_use' => $this->nullableString($payload['alcohol_use'] ?? null),
+                'smoking' => $this->nullableString($payload['smoking'] ?? null),
+                'pregnancy_status' => $this->nullableString($payload['pregnancy_status'] ?? null),
+                'social_media_consent' => $this->nullableString($payload['social_media_consent'] ?? null),
+                'folder_id' => $folderId,
+                'old_folder_id' => $this->nullableString($payload['old_folder_id'] ?? null),
+                'is_walkin' => 1,
+                'receptionist_id' => $staffId > 0 ? $staffId : null,
+                'status' => 'waiting',
+            ]);
+
+            $patientId = (int) $pdo->lastInsertId();
+            $patientName = trim(implode(' ', array_filter([$firstName, $otherNames, $lastName])));
+            $billing = WalkinBilling::createPaidBill(
+                $pdo,
+                $patientId,
+                $patientName,
+                $fees,
+                $payment,
+                $staffId,
+                $branch,
+            );
+            $pdo->commit();
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            Response::json([
+                'message' => 'Unable to register the patient and record payment. No changes were saved.',
+                'details' => Env::get('APP_DEBUG', 'false') === 'true' ? $exception->getMessage() : null,
+            ], 500);
+        }
 
         Response::json([
-            'message' => 'Walk-in patient registered successfully.',
-            'item' => $this->patientById($pdo, (int) $pdo->lastInsertId()),
+            'message' => $billing['receiptNumber'] !== null
+                ? 'Walk-in patient registered and payment recorded. Receipt ' . $billing['receiptNumber'] . '.'
+                : 'Walk-in patient registered; no fee was due for this visit.',
+            'item' => $this->patientById($pdo, $patientId),
+            'bill' => $billing,
         ]);
     }
 

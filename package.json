@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "frontend": "npm --prefix frontend run dev",
-    "backend": "php -S 127.0.0.1:8000 -t backend/public backend/public/router.php",
-    "build": "npm --prefix frontend run build"
+    "backend": "php -d auto_prepend_file= -S 127.0.0.1:8000 -t backend/public backend/public/router.php",
+    "build": "npm --prefix frontend run build",
+    "test:walkin-billing": "node --test frontend/tests/frontdeskFees.test.js"
   }
 }

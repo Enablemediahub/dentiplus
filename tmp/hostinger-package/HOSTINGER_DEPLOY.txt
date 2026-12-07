@@ -1,23 +1,36 @@
-Dentiplus Hostinger package
+Dentiplus Hostinger deployment
+Last updated: 2026-12-07
 
-Contents
-- app/
-- bootstrap/
-- public_html/
-- routes/
-- .env
-- .env.example
-- .env.hostinger.example
+Incremental upload files
+Upload these files from this package to the matching paths in the existing Hostinger deployment:
 
-Suggested upload flow
-1. For an existing Hostinger site, follow ../hostinger-upload-changes.txt and upload only the listed changed files.
-2. Upload new JavaScript and CSS assets before uploading public_html/index.html. Keep old hashed assets on the server.
-3. Never upload .env during an incremental sync. Keep the existing server-side .env unchanged.
-4. For a new installation, the compiled frontend is in public_html/ and .env.hostinger.example is a template; configure the server environment deliberately before deployment.
-5. Point the domain or subfolder document root to this package's public_html/ folder whenever Hostinger allows it.
-6. If Hostinger points the domain to the package root instead, the package-level .htaccess and index.php forward requests into public_html/.
+Backend:
+1. app/Support/WalkinBilling.php
+2. app/Http/Controllers/PatientController.php
+3. app/Http/Controllers/AssignmentController.php
+4. app/Http/Controllers/BillingController.php
 
-Notes
-- The package .env is generated from backend/.env.hostinger.example, not copied from your local machine. Do not include it in incremental FileZilla uploads.
-- No Node.js is needed on Hostinger. React is prebuilt and served as static files from public_html/.
-- The public_html/ folder is the only web root the server needs.
+Frontend:
+5. public_html/assets/index-GnAgeNXy.js
+6. public_html/assets/index-PS4M3ac6.css
+7. public_html/index.html
+
+Upload order
+1. Upload the backend helper and controllers.
+2. Upload both hashed frontend assets.
+3. Upload public_html/index.html last; it references the new JavaScript and CSS assets.
+4. Keep old hashed assets on the server so cached pages can still load.
+
+What this update includes
+- Walk-in registration saves the patient, bill, payment, and receipt transactionally.
+- Existing-patient assignments record any consultation payment without charging the registration fee again.
+- Successful billed registrations and assignments automatically open a print window with two receipt copies. The browser may still require confirming its print dialog; silent printing requires kiosk-mode browser configuration.
+- Visit reason and history/referral details are optional; backend-required patient fields remain required.
+- Reports filter assignments by the receptionist and dentist names displayed in the table. The assignment query avoids branch joins that can duplicate report rows.
+
+Do not upload .env, .env.example, .env.hostinger.example, local logs, or local startup scripts during an incremental update. Keep the existing server-side .env unchanged.
+
+New installation notes
+- The package .env is generated from backend/.env.hostinger.example, not copied from the local machine. Configure server environment deliberately before deployment.
+- No Node.js is needed on Hostinger after building; React is served as static files from public_html/.
+- Use public_html/ as the document root when possible. If Hostinger points the domain to the package root, the package-level .htaccess and index.php forward requests into public_html/.

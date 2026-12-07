@@ -1,6 +1,13 @@
 import React from 'react';
 import { DateInputField } from './DateInputField';
+import { WalkinPaymentFields } from './WalkinPaymentFields';
 import { displayDateToIso, normalizeDateEntry } from '../lib/dateInput';
+import {
+  createEmptyWalkinPayment,
+  isWalkinPaymentReady,
+  resolveFrontdeskFees,
+  updateWalkinPayment,
+} from '../lib/frontdeskFees';
 
 const WALKIN_VISIT_REASON_OPTIONS = [
   'Dental Checkup',
@@ -250,7 +257,7 @@ export function AppointmentBookingModal({
   );
 }
 
-export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }) {
+export function WalkinRegistrationModal({ insuranceCatalog = [], isOpen, onClose, onSuccess, onSubmit }) {
   const [form, setForm] = React.useState({
     first_name: '',
     other_names: '',
@@ -282,12 +289,35 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
     social_media_consent: '',
     old_folder_id: '',
   });
+  const [payment, setPayment] = React.useState(() => createEmptyWalkinPayment());
   const [saving, setSaving] = React.useState(false);
   const [feedback, setFeedback] = React.useState('');
+  const fees = resolveFrontdeskFees(null, { isNewPatient: true });
+  const paymentReady = isWalkinPaymentReady(fees, payment);
+  const missingPatientFields = [];
+  if (!form.first_name.trim()) missingPatientFields.push('first name');
+  if (!form.last_name.trim()) missingPatientFields.push('last name');
+  if (!form.phone.trim()) missingPatientFields.push('phone');
+  if (!form.gender) missingPatientFields.push('gender');
+  if (!displayDateToIso(form.birth_date)) missingPatientFields.push('valid birth date');
+  if (!form.address.trim()) missingPatientFields.push('address');
+  const registrationReady = missingPatientFields.length === 0;
+  let registrationHint = '';
+
+  if (!registrationReady) {
+    registrationHint = `Required: ${missingPatientFields.join(', ')}. Visit reason and history/referral details are optional.`;
+  } else if (!paymentReady && payment.payment_method === 'insurance') {
+    registrationHint = 'Complete the insurance type, covered amount, membership number, and expiry date. The covered amount must not exceed the total due.';
+  } else if (!paymentReady && ['mobile_money', 'card'].includes(payment.payment_method) && !payment.transaction_id.trim()) {
+    registrationHint = 'Enter a payment amount and the required transaction ID.';
+  } else if (!paymentReady) {
+    registrationHint = 'Enter a valid payment amount and choose a payment method to enable registration.';
+  }
 
   React.useEffect(() => {
     if (isOpen) {
       setFeedback('');
+      setPayment(createEmptyWalkinPayment());
     }
   }, [isOpen]);
 
@@ -320,14 +350,16 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
       const birthDate = displayDateToIso(form.birth_date);
       const lastDentalVisit = displayDateToIso(form.last_dental_visit);
       const visitReason = form.visit_reason === 'Others'
-        ? form.visit_reason_other.trim()
+        ? form.visit_reason_other.trim() || 'Others'
         : form.visit_reason.trim();
       const assignmentVisitReason = form.assignment_visit_reason.trim() || visitReason;
       const medicalHistory = form.medical_history === 'Others'
         ? form.medical_history_other.trim()
         : form.medical_history.trim();
       const referralSource = form.referral_source === 'Social Media'
-        ? `Social Media - ${form.referral_source_other.trim()}`
+        ? (form.referral_source_other.trim()
+          ? `Social Media - ${form.referral_source_other.trim()}`
+          : 'Social Media')
         : form.referral_source.trim();
       if (!birthDate) {
         throw new Error('Birth date must use the dd/mm/yyyy format.');
@@ -337,20 +369,9 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
         throw new Error('Last dental visit must use the dd/mm/yyyy format.');
       }
 
-      if (!visitReason) {
-        throw new Error('Choose a visit reason, or specify it when using Others.');
-      }
-
-      if (form.medical_history === 'Others' && !medicalHistory) {
-        throw new Error('Specify the medical history when using Others.');
-      }
-
-      if (form.referral_source === 'Social Media' && !form.referral_source_other.trim()) {
-        throw new Error('Specify the social media source when Social Media is selected.');
-      }
-
       const response = await onSubmit({
         ...form,
+        ...payment,
         birth_date: birthDate,
         referral_source: referralSource,
         visit_reason: visitReason,
@@ -389,6 +410,7 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
         social_media_consent: '',
         old_folder_id: '',
       });
+      setPayment(createEmptyWalkinPayment());
       onSuccess?.(response);
       onClose();
     } catch (error) {
@@ -469,7 +491,7 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
             <h4>Visit and contact details</h4>
             <div className="form-grid">
               <label className="field-block">
-                <span>Visit reason</span>
+                <span>Visit reason (optional)</span>
                 <select name="visit_reason" onChange={updateField} value={form.visit_reason}>
                   <option value="">Choose visit reason</option>
                   {WALKIN_VISIT_REASON_OPTIONS.map((option) => (
@@ -481,16 +503,16 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
               </label>
               {form.visit_reason === 'Others' ? (
                 <label className="field-block">
-                  <span>Specify visit reason</span>
+                  <span>Specify visit reason (optional)</span>
                   <input name="visit_reason_other" onChange={updateField} type="text" value={form.visit_reason_other} />
                 </label>
               ) : null}
               <label className="field-block">
-                <span>Assignment visit reason</span>
+                <span>Assignment visit reason (optional)</span>
                 <input name="assignment_visit_reason" onChange={updateField} type="text" value={form.assignment_visit_reason} />
               </label>
               <label className="field-block">
-                <span>Referral source</span>
+                <span>Referral source (optional)</span>
                 <select name="referral_source" onChange={updateField} value={form.referral_source}>
                   <option value="">Choose referral source</option>
                   {WALKIN_REFERRAL_SOURCE_OPTIONS.map((option) => (
@@ -502,7 +524,7 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
               </label>
               {form.referral_source === 'Social Media' ? (
                 <label className="field-block">
-                  <span>Specify social media source</span>
+                  <span>Specify social media source (optional)</span>
                   <input name="referral_source_other" onChange={updateField} type="text" value={form.referral_source_other} />
                 </label>
               ) : null}
@@ -540,7 +562,7 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
             <h4>Medical and dental history</h4>
             <div className="form-grid">
               <label className="field-block field-block--wide">
-                <span>Medical history</span>
+                <span>Medical history (optional)</span>
                 <select name="medical_history" onChange={updateField} value={form.medical_history}>
                   <option value="">Choose medical history if applicable</option>
                   {WALKIN_MEDICAL_HISTORY_OPTIONS.map((option) => (
@@ -552,7 +574,7 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
               </label>
               {form.medical_history === 'Others' ? (
                 <label className="field-block field-block--wide">
-                  <span>Specify medical history</span>
+                  <span>Specify medical history (optional)</span>
                   <textarea
                     name="medical_history_other"
                     onChange={updateField}
@@ -602,10 +624,21 @@ export function WalkinRegistrationModal({ isOpen, onClose, onSuccess, onSubmit }
             </div>
           </div>
 
-          {feedback ? <p className="form-error">{feedback}</p> : null}
+          <WalkinPaymentFields
+            fees={fees}
+            insuranceCatalog={insuranceCatalog}
+            onChange={(event) => {
+              const { name, value } = event.target;
+              setPayment((current) => updateWalkinPayment(current, name, value));
+            }}
+            payment={payment}
+          />
+
+          {registrationHint ? <p className="form-error walkin-registration-warning" role="alert">{registrationHint}</p> : null}
+          {feedback ? <p className="form-error walkin-registration-warning" role="alert">{feedback}</p> : null}
 
           <div className="workspace-card__actions">
-            <button className="primary-button" disabled={saving} type="submit">
+            <button className="primary-button" disabled={saving || !registrationReady || !paymentReady} type="submit">
               {saving ? 'Registering patient...' : 'Register walk-in'}
             </button>
           </div>

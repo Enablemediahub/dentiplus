@@ -23,6 +23,7 @@ export const NAVIGATION = {
         { id: 'procedure-bills', label: 'Procedure Bills', navLabel: 'Procedure Bills', icon: 'receipt' },
         { id: 'past-receipts', label: 'Past Receipts', navLabel: 'Past Receipts', icon: 'receipt' },
         { id: 'patient-database', label: 'Patients', navLabel: 'Patient Database', icon: 'patients' },
+        { id: 'reports', label: 'Reports', navLabel: 'Patient Assignment Reports', icon: 'reports' },
       ],
     },
     {
@@ -113,6 +114,7 @@ export const NAVIGATION = {
       items: [
         { id: 'staff', label: 'Users & Staff', navLabel: 'Users & Staff', icon: 'briefcase' },
         { id: 'patients', label: 'Patients', navLabel: 'Patients', icon: 'patients' },
+        { id: 'reports', label: 'Reports', navLabel: 'Patient Assignment Reports', icon: 'reports' },
         { id: 'appointments', label: 'Appointments', navLabel: 'Appointments', icon: 'calendar' },
         { id: 'procedure-charge', label: 'Procedure Charges', navLabel: 'Procedure Charges', icon: 'receipt' },
         { id: 'insurance', label: 'Insurance', navLabel: 'Insurance', icon: 'shield' },

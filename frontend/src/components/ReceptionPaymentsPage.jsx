@@ -2,6 +2,7 @@ import React from 'react';
 import { DateInputField } from './DateInputField';
 import { PortalIcon } from './PortalIcon';
 import { displayDateToIso, formatDateRangeLabel, isoToDisplayDate, normalizeDateEntry } from '../lib/dateInput';
+import { DEFAULT_INSURANCE_NAMES, normalizeInsuranceNameOption } from '../lib/insurance';
 import { matchesSearchText } from '../lib/search';
 
 function formatCurrency(value) {
@@ -9,25 +10,6 @@ function formatCurrency(value) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
-}
-
-const DEFAULT_INSURANCE_NAMES = [
-  'Cosmopolitan Health Insurance',
-  'Equity Health Insurance',
-  'Glico',
-  'Premier Health Insurance',
-  'Acacia',
-  'Metropolitan',
-  'ACE Health Insurance',
-  'GAB Insurance',
-];
-
-function normalizeInsuranceNameOption(item) {
-  if (typeof item === 'string') {
-    return item.trim();
-  }
-
-  return String(item?.name ?? '').trim();
 }
 
 function getReceiptDentistLabel(receipt) {
@@ -272,12 +254,13 @@ function openPrintableReport(title, subtitle, columns, rows, totals = []) {
   popup.document.close();
 }
 
-export function printThermalReceipt(receipt) {
-  const popup = window.open('', '_blank', 'width=420,height=720');
-  if (!popup) {
-    return;
+export function printThermalReceipt(receipt, copies = 1, targetWindow = null) {
+  const popup = targetWindow ?? window.open('', '_blank', 'width=420,height=720');
+  if (!popup || popup.closed) {
+    return false;
   }
 
+  const copyCount = Math.max(1, Math.floor(Number(copies) || 1));
   const dentistReceiptLabel = getReceiptDentistLabel(receipt);
 
   const insuranceSection = receipt.insurance ? `
@@ -304,6 +287,43 @@ export function printThermalReceipt(receipt) {
       </div>
     `;
 
+  const receiptMarkup = `
+    <div class="receipt">
+      <div class="center">
+        <div class="title">eDENTAL CLINICS</div>
+        <div class="small">Thermal receipt</div>
+        <div class="small">${receipt.receiptNumber}</div>
+        <div class="small">${receipt.createdAtLabel}</div>
+      </div>
+      <div class="section">
+        <div class="line"><span>Patient</span><span>${receipt.bill.patientName}</span></div>
+        <div class="line"><span>Bill</span><span>${receipt.bill.bill}</span></div>
+        <div class="line"><span>Charge Type</span><span>${receipt.bill.billTypeLabel}</span></div>
+        <div class="line"><span>Dentist</span><span>${dentistReceiptLabel}</span></div>
+        <div class="paid-hero">
+          <div class="paid-hero-label">Amount Paid</div>
+          <div class="paid-hero-value">${receipt.totalPaidLabel}</div>
+        </div>
+      </div>
+      ${billDetail}
+      <div class="section">
+        <div class="section-title">Payments</div>
+        ${receipt.paymentLines.map((line) => `<div class="line"><span>${line.method}${line.transactionId ? ` (${line.transactionId})` : ''}</span><span>${line.amountLabel}</span></div>`).join('')}
+      </div>
+      ${insuranceSection}
+      <div class="totals">
+        <div class="line"><span>Total Bill</span><span>${receipt.bill.amountLabel}</span></div>
+        <div class="line strong"><span>Total Paid</span><span>${receipt.totalPaidLabel}</span></div>
+        <div class="line"><span>Balance</span><span>${receipt.bill.balanceLabel}</span></div>
+      </div>
+      <div class="footer-note">
+        <div>Thank you for choosing eDENTAL CLINICS.</div>
+        <div>+233 55 578 2191</div>
+        <div style="margin-top:6px; font-size:10px;">Designed and Powered By: DALE QUIST [Enable Technologies]</div>
+      </div>
+    </div>
+  `;
+
   popup.document.write(`
     <!doctype html>
     <html>
@@ -312,6 +332,8 @@ export function printThermalReceipt(receipt) {
         <style>
           body { font-family: Arial, sans-serif; margin: 0; padding: 12px; color: #111; font-weight: 700; }
           .receipt { width: 302px; margin: 0 auto; }
+          .receipt-copy { break-after: page; page-break-after: always; }
+          .receipt-copy:last-child { break-after: auto; page-break-after: auto; }
           .center { text-align: center; }
           .title { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
           .small { font-size: 12px; color: #111; font-weight: 700; }
@@ -328,40 +350,7 @@ export function printThermalReceipt(receipt) {
         </style>
       </head>
       <body>
-        <div class="receipt">
-          <div class="center">
-            <div class="title">eDENTAL CLINICS</div>
-            <div class="small">Thermal receipt</div>
-            <div class="small">${receipt.receiptNumber}</div>
-            <div class="small">${receipt.createdAtLabel}</div>
-          </div>
-          <div class="section">
-            <div class="line"><span>Patient</span><span>${receipt.bill.patientName}</span></div>
-            <div class="line"><span>Bill</span><span>${receipt.bill.bill}</span></div>
-            <div class="line"><span>Charge Type</span><span>${receipt.bill.billTypeLabel}</span></div>
-            <div class="line"><span>Dentist</span><span>${dentistReceiptLabel}</span></div>
-            <div class="paid-hero">
-              <div class="paid-hero-label">Amount Paid</div>
-              <div class="paid-hero-value">${receipt.totalPaidLabel}</div>
-            </div>
-          </div>
-          ${billDetail}
-          <div class="section">
-            <div class="section-title">Payments</div>
-            ${receipt.paymentLines.map((line) => `<div class="line"><span>${line.method}${line.transactionId ? ` (${line.transactionId})` : ''}</span><span>${line.amountLabel}</span></div>`).join('')}
-          </div>
-          ${insuranceSection}
-          <div class="totals">
-            <div class="line"><span>Total Bill</span><span>${receipt.bill.amountLabel}</span></div>
-            <div class="line strong"><span>Total Paid</span><span>${receipt.totalPaidLabel}</span></div>
-            <div class="line"><span>Balance</span><span>${receipt.bill.balanceLabel}</span></div>
-          </div>
-          <div class="footer-note">
-            <div>Thank you for choosing eDENTAL CLINICS.</div>
-            <div>+233 55 578 2191</div>
-            <div style="margin-top:6px; font-size:10px;">Designed and Powered By: DALE QUIST [Enable Technologies]</div>
-          </div>
-        </div>
+        ${Array.from({ length: copyCount }, () => `<div class="receipt-copy">${receiptMarkup}</div>`).join('')}
         <script>
           window.onload = function () {
             window.print();
@@ -372,6 +361,7 @@ export function printThermalReceipt(receipt) {
     </html>
   `);
   popup.document.close();
+  return true;
 }
 
 function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {

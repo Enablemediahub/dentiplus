@@ -6,8 +6,11 @@ namespace App\Http\Controllers;
 
 use App\Support\Auth;
 use App\Support\Database;
+use App\Support\Env;
 use App\Support\Request;
 use App\Support\Response;
+use App\Support\WalkinBilling;
+use InvalidArgumentException;
 use PDO;
 use Throwable;
 
@@ -23,6 +26,7 @@ final class AssignmentController extends Controller
 
         Response::json([
             'items' => $this->activeAssignments($pdo, $role, $staffId, $branch),
+            'reportItems' => $this->activeAssignments($pdo, $role, $staffId, $branch, true),
             'candidatePatients' => $this->candidatePatients($pdo, $role, $staffId, $branch),
             'dentists' => $this->dentists($pdo, $role, $staffId, $branch),
         ]);
@@ -32,10 +36,15 @@ final class AssignmentController extends Controller
     {
         $user = $this->authUser();
         $role = $this->normalizedRole($user);
+        if (!in_array($role, ['receptionist', 'admin'], true)) {
+            Response::json(['message' => 'Only reception or admin can assign walk-in patients.'], 403);
+        }
+
         $staffId = isset($user['staff_id']) ? (int) $user['staff_id'] : 0;
         $branch = trim((string) ($user['branch'] ?? ''));
         $payload = Request::json();
         $pdo = Database::connection();
+        (new BillingController())->ensureWalkinBillingSchema($pdo);
 
         $patientId = isset($payload['patient_id']) ? (int) $payload['patient_id'] : 0;
         $dentistId = isset($payload['dentist_id']) ? (int) $payload['dentist_id'] : 0;
@@ -49,23 +58,59 @@ final class AssignmentController extends Controller
             Response::json(['message' => 'The selected dentist is not available for your branch.'], 422);
         }
 
-        $existing = $pdo->prepare(
-            'SELECT id
-             FROM patient_assignments
-             WHERE patient_id = :patient_id
-               AND status = :status
-             ORDER BY id DESC
-             LIMIT 1'
-        );
-        $existing->execute([
-            'patient_id' => $patientId,
-            'status' => 'waiting',
-        ]);
-        $existingAssignmentId = (int) ($existing->fetchColumn() ?: 0);
-
         $pdo->beginTransaction();
 
         try {
+            $patientStatement = $pdo->prepare(
+                'SELECT id, first_name, other_names, last_name
+                 FROM patients
+                 WHERE id = :patient_id
+                 FOR UPDATE'
+            );
+            $patientStatement->execute(['patient_id' => $patientId]);
+            $patient = $patientStatement->fetch(PDO::FETCH_ASSOC);
+            if (!$patient) {
+                $pdo->rollBack();
+                Response::json(['message' => 'The selected patient could not be found.'], 404);
+            }
+
+            $fees = WalkinBilling::feesForPatient($pdo, $patientId);
+            try {
+                $payment = WalkinBilling::validatePayment($payload, $fees);
+            } catch (InvalidArgumentException $exception) {
+                $pdo->rollBack();
+                Response::json(['message' => $exception->getMessage()], 422);
+            }
+
+            $existing = $pdo->prepare(
+                'SELECT id
+                 FROM patient_assignments
+                 WHERE patient_id = :patient_id
+                   AND status = :status
+                 ORDER BY id DESC
+                 LIMIT 1'
+            );
+            $existing->execute([
+                'patient_id' => $patientId,
+                'status' => 'waiting',
+            ]);
+            $existingAssignmentId = (int) ($existing->fetchColumn() ?: 0);
+
+            $patientName = trim(implode(' ', array_filter([
+                $patient['first_name'] ?? '',
+                $patient['other_names'] ?? '',
+                $patient['last_name'] ?? '',
+            ])));
+            $billing = WalkinBilling::createPaidBill(
+                $pdo,
+                $patientId,
+                $patientName,
+                $fees,
+                $payment,
+                $staffId,
+                $branch,
+            );
+
             $assignmentTime = date('Y-m-d H:i:s');
 
             if ($existingAssignmentId > 0) {
@@ -119,12 +164,25 @@ final class AssignmentController extends Controller
 
             $pdo->commit();
         } catch (Throwable $exception) {
-            $pdo->rollBack();
-            Response::json(['message' => 'Unable to assign the patient right now.'], 500);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            Response::json([
+                'message' => 'Unable to assign the patient and record payment. No changes were saved.',
+                'details' => Env::get('APP_DEBUG', 'false') === 'true' ? $exception->getMessage() : null,
+            ], 500);
         }
 
+        $message = $existingAssignmentId > 0
+            ? 'Patient assignment updated successfully.'
+            : 'Patient assigned successfully.';
+        $message .= $billing['receiptNumber'] !== null
+            ? ' Consultation payment recorded. Receipt ' . $billing['receiptNumber'] . '.'
+            : ' No consultation fee was due for this visit.';
+
         Response::json([
-            'message' => $existingAssignmentId > 0 ? 'Patient assignment updated successfully.' : 'Patient assigned successfully.',
+            'message' => $message,
+            'bill' => $billing,
             'items' => $this->activeAssignments($pdo, $role, $staffId, $branch),
             'candidatePatients' => $this->candidatePatients($pdo, $role, $staffId, $branch),
             'dentists' => $this->dentists($pdo, $role, $staffId, $branch),
@@ -188,7 +246,7 @@ final class AssignmentController extends Controller
         ]);
     }
 
-    private function activeAssignments(PDO $pdo, string $role, int $staffId, string $branch): array
+    private function activeAssignments(PDO $pdo, string $role, int $staffId, string $branch, bool $includeHistory = false): array
     {
         $sql = "
             SELECT
@@ -208,14 +266,20 @@ final class AssignmentController extends Controller
                 s.first_name AS dentist_first_name,
                 s.last_name AS dentist_last_name,
                 s.other_names AS dentist_other_names,
-                sb.branch
+                r.first_name AS receptionist_first_name,
+                r.last_name AS receptionist_last_name,
+                r.other_names AS receptionist_other_names
             FROM patient_assignments pa
             INNER JOIN patients p ON p.id = pa.patient_id
             LEFT JOIN staff s ON s.id = pa.dentist_id
-            LEFT JOIN staff_branches sb ON sb.staff_id = pa.dentist_id
-            WHERE pa.status = :status";
+            LEFT JOIN staff r ON r.id = pa.receptionist_id
+            WHERE 1 = 1";
 
-        $params = ['status' => 'waiting'];
+        $params = [];
+        if (!$includeHistory) {
+            $sql .= ' AND pa.status = :status';
+            $params['status'] = 'waiting';
+        }
 
         if ($role === 'receptionist' && $staffId > 0) {
             $sql .= ' AND pa.receptionist_id = :receptionist_id';
@@ -226,11 +290,25 @@ final class AssignmentController extends Controller
         }
 
         if ($role === 'receptionist' && $branch !== '') {
-            $sql .= ' AND (sb.branch = :branch OR sb.branch IS NULL)';
+            $sql .= ' AND (
+                EXISTS (
+                    SELECT 1
+                    FROM staff_branches sb
+                    WHERE sb.staff_id = pa.dentist_id
+                      AND (sb.branch = :branch OR sb.branch IS NULL)
+                )
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM staff_branches sb
+                    WHERE sb.staff_id = pa.dentist_id
+                )
+            )';
             $params['branch'] = $branch;
         }
 
-        $sql .= ' ORDER BY pa.assignment_time ASC, pa.id ASC';
+        $sql .= $includeHistory
+            ? ' ORDER BY pa.assignment_time DESC, pa.id DESC'
+            : ' ORDER BY pa.assignment_time ASC, pa.id ASC';
 
         $statement = $pdo->prepare($sql);
         $statement->execute($params);
@@ -246,6 +324,8 @@ final class AssignmentController extends Controller
                 'id' => (int) $row['id'],
                 'assignmentId' => (int) $row['id'],
                 'patientId' => (int) $row['patient_id'],
+                'receptionistId' => isset($row['receptionist_id']) ? (int) $row['receptionist_id'] : null,
+                'dentistId' => isset($row['dentist_id']) ? (int) $row['dentist_id'] : null,
                 'folderId' => (string) ($row['folder_id'] ?? ''),
                 'oldFolderId' => (string) ($row['old_folder_id'] ?? ''),
                 'patientName' => $name,
@@ -257,6 +337,13 @@ final class AssignmentController extends Controller
                     'other_names' => $row['dentist_other_names'] ?? '',
                     'staff_role' => 'dentist',
                 ]) : 'Unassigned',
+                'receptionistName' => !empty($row['receptionist_first_name']) ? Auth::staffDisplayName([
+                    'first_name' => $row['receptionist_first_name'] ?? '',
+                    'last_name' => $row['receptionist_last_name'] ?? '',
+                    'other_names' => $row['receptionist_other_names'] ?? '',
+                    'staff_role' => 'receptionist',
+                ]) : 'Unknown receptionist',
+                'assignmentDate' => isset($row['assignment_time']) ? date('Y-m-d', strtotime((string) $row['assignment_time'])) : '',
                 'assignmentTime' => isset($row['assignment_time']) ? date('g:i A', strtotime((string) $row['assignment_time'])) : '',
                 'status' => ucfirst((string) ($row['status'] ?? 'waiting')),
             ];
@@ -282,11 +369,20 @@ final class AssignmentController extends Controller
                 ds.first_name AS dentist_first_name,
                 ds.last_name AS dentist_last_name,
                 ds.other_names AS dentist_other_names,
+                consultation_visits.last_paid_consultation_at,
                 sb.branch
             FROM patients p
             LEFT JOIN patient_assignments pa ON pa.patient_id = p.id AND pa.status = 'waiting'
             LEFT JOIN staff ds ON ds.id = pa.dentist_id
             LEFT JOIN staff_branches sb ON sb.staff_id = p.receptionist_id
+            LEFT JOIN (
+                SELECT br.patient_id, MAX(r.created_at) AS last_paid_consultation_at
+                FROM billing_records br
+                INNER JOIN receipts r ON r.billing_id = br.id
+                WHERE COALESCE(br.bill_type, 'procedure_charge') = 'frontdesk_fees'
+                  AND COALESCE(br.consultation_fee, 0) > 0
+                GROUP BY br.patient_id
+            ) consultation_visits ON consultation_visits.patient_id = p.id
             WHERE 1=1";
 
         $params = [];
@@ -315,6 +411,10 @@ final class AssignmentController extends Controller
                 'patientName' => $name,
                 'phone' => (string) ($row['phone'] ?? ''),
                 'visitReason' => (string) (($row['active_assignment_visit_reason'] ?? '') ?: ($row['visit_reason'] ?? 'General care')),
+                'lastVisitAt' => (string) ($row['last_paid_consultation_at'] ?? ''),
+                'lastVisitLabel' => !empty($row['last_paid_consultation_at'])
+                    ? date('d M Y', strtotime((string) $row['last_paid_consultation_at']))
+                    : 'No consultation payment yet',
                 'assignmentId' => isset($row['active_assignment_id']) ? (int) $row['active_assignment_id'] : null,
                 'dentistName' => !empty($row['dentist_first_name']) ? Auth::staffDisplayName([
                     'first_name' => $row['dentist_first_name'] ?? '',
