@@ -87,6 +87,7 @@ export const api = {
   assignments: (token, branch = '') => request(withBranchQuery('/patient-assignments', branch), { token }),
   createAssignment: (token, body) => request('/patient-assignments', { method: 'POST', token, body }),
   completeAssignment: (token, body) => request('/patient-assignments/complete', { method: 'POST', token, body }),
+  cancelAssignment: (token, body) => request('/patient-assignments/cancel', { method: 'POST', token, body }),
   patients: (token, branch = '') => request(withBranchQuery('/patients', branch), { token }),
   createPatient: (token, body) => request('/patients', { method: 'POST', token, body }),
   updatePatient: (token, body) => request('/patients/update', { method: 'POST', token, body }),

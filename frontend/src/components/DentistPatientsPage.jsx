@@ -3,6 +3,12 @@ import { DateInputField } from './DateInputField';
 import { PortalIcon } from './PortalIcon';
 import { displayDateToIso, normalizeDateEntry } from '../lib/dateInput';
 import { matchesSearchText } from '../lib/search';
+import {
+  getProcedureBillingStatus,
+  matchesDentistAssignmentSearch,
+  paginateDentistAssignments,
+  sortDentistAssignmentsNewestFirst,
+} from '../lib/dentistPatients';
 
 function formatPhoneNumber(value) {
   const digits = String(value ?? '').replace(/\D/g, '');
@@ -355,6 +361,7 @@ function ClinicalWorkspaceModal({
   patient,
   prescriptionForm,
   prescriptions,
+  procedureBillingSummary,
   editingMedicalId,
   editingPrescriptionId,
   savingMedical,
@@ -410,6 +417,7 @@ function ClinicalWorkspaceModal({
       ].filter(Boolean).join(' | ')
     : 'No previous medical history recorded.';
   const patientAgeLabel = calculateAgeLabel(patient.birthDate);
+  const procedureBillingStatus = getProcedureBillingStatus(procedureBillingSummary);
   const prescriptionOptions = {
     medication: mergeOptionLists(COMMON_DENTAL_MEDICATIONS, clinicalSuggestions?.prescription?.medication),
     dosage: mergeOptionLists(STANDARD_DOSAGE_OPTIONS, clinicalSuggestions?.prescription?.dosage),
@@ -431,9 +439,15 @@ function ClinicalWorkspaceModal({
               <span>{patient.visitReason}</span>
             </div>
           </div>
-          <button className="ghost-button secondary-action--compact" onClick={onClose} type="button">
-            Close
-          </button>
+          <div className="clinical-workspace-header-actions">
+            <button className="ghost-button secondary-action--compact" onClick={onClose} type="button">
+              Close
+            </button>
+            <div className={`clinical-billing-status clinical-billing-status--${procedureBillingStatus.status}`} role="status">
+              <span>{procedureBillingStatus.label}</span>
+              {procedureBillingStatus.amountLabel ? <strong>{procedureBillingStatus.amountLabel}</strong> : null}
+            </div>
+          </div>
         </div>
 
         <div className="workspace-modal__body">
@@ -807,6 +821,8 @@ function ClinicalWorkspaceModal({
 
 export function DentistPatientsPage({
   currentView = 'patients',
+  assignments,
+  onRefreshProcedureCharges,
   onLoadMedicalRecords,
   onLoadPrescriptions,
   onCreateMedicalRecord,
@@ -814,12 +830,15 @@ export function DentistPatientsPage({
   onCreatePrescription,
   onUpdatePrescription,
   patients,
+  procedureCharges,
 }) {
   const [search, setSearch] = React.useState('');
   const [registeredFrom, setRegisteredFrom] = React.useState('');
   const [registeredTo, setRegisteredTo] = React.useState('');
   const [rowsPerPage, setRowsPerPage] = React.useState(15);
   const [page, setPage] = React.useState(1);
+  const [assignmentRowsPerPage, setAssignmentRowsPerPage] = React.useState(10);
+  const [assignmentPage, setAssignmentPage] = React.useState(1);
   const [activePatient, setActivePatient] = React.useState(null);
   const [activeTab, setActiveTab] = React.useState('medical-records');
   const [medicalRecords, setMedicalRecords] = React.useState([]);
@@ -851,6 +870,21 @@ export function DentistPatientsPage({
   });
   const config = VIEW_CONFIG[currentView] ?? VIEW_CONFIG.patients;
   const patientItems = patients?.items ?? [];
+  const dentistAssignments = sortDentistAssignmentsNewestFirst(assignments?.reportItems ?? assignments?.items ?? []);
+  const filteredDentistAssignments = dentistAssignments.filter((assignment) => {
+    const patient = patientItems.find((item) => Number(item.id) === Number(assignment.patientId));
+    return matchesDentistAssignmentSearch(assignment, patient, search);
+  });
+  const assignmentTotalPages = Math.max(1, Math.ceil(filteredDentistAssignments.length / assignmentRowsPerPage));
+  const currentAssignmentPage = clampPage(assignmentPage, assignmentTotalPages);
+  const paginatedDentistAssignments = paginateDentistAssignments(
+    filteredDentistAssignments,
+    currentAssignmentPage,
+    assignmentRowsPerPage,
+  );
+  const procedureBillingSummary = Array.isArray(procedureCharges?.patientBillingSummaries)
+    ? procedureCharges.patientBillingSummaries.find((summary) => Number(summary.patientId) === Number(activePatient?.id)) ?? { billCount: 0 }
+    : null;
   const fromValue = displayDateToIso(registeredFrom);
   const toValue = displayDateToIso(registeredTo);
   const filteredPatients = patientItems.filter((item) => {
@@ -870,6 +904,14 @@ export function DentistPatientsPage({
   React.useEffect(() => {
     setPage((current) => clampPage(current, totalPages));
   }, [totalPages]);
+
+  React.useEffect(() => {
+    setAssignmentPage(1);
+  }, [search, assignmentRowsPerPage]);
+
+  React.useEffect(() => {
+    setAssignmentPage((current) => clampPage(current, assignmentTotalPages));
+  }, [assignmentTotalPages]);
 
   async function loadMedicalRecords(patientId) {
     setLoadingMedical(true);
@@ -920,6 +962,15 @@ export function DentistPatientsPage({
       date_prescribed: now,
       entries: [emptyPrescriptionEntry()],
     });
+
+    if (onRefreshProcedureCharges) {
+      try {
+        await onRefreshProcedureCharges();
+      } catch (error) {
+        setFeedbackType('error');
+        setFeedback(`Could not refresh procedure billing status. ${error.message}`);
+      }
+    }
 
     if (config.defaultTab === 'medical-records' || config.defaultTab === 'new-medical-record') {
       await loadMedicalRecords(patient.id);
@@ -1150,6 +1201,97 @@ export function DentistPatientsPage({
         </div>
       </section>
 
+      {currentView === 'medical-records' ? (
+        <section className="module-card">
+          <div className="panel-heading workspace-card__header">
+            <div>
+              <p className="eyebrow">Dentist assignments</p>
+              <h3>Patients assigned to you</h3>
+              <p>Assignments are ordered newest to oldest.</p>
+            </div>
+            <div className="reception-action-row">
+              <span className="table-counter">{filteredDentistAssignments.length} results | Page {currentAssignmentPage} of {assignmentTotalPages}</span>
+              <label className="field-block reception-inline-field">
+                <span>Rows per page</span>
+                <select onChange={(event) => setAssignmentRowsPerPage(Number(event.target.value))} value={assignmentRowsPerPage}>
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={30}>30</option>
+                  <option value={40}>40</option>
+                  <option value={50}>50</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Phone</th>
+                  <th>Visit reason</th>
+                  <th>Assigned date</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredDentistAssignments.length ? paginatedDentistAssignments.map((assignment) => {
+                  const patient = patientItems.find((item) => Number(item.id) === Number(assignment.patientId)) ?? {
+                    id: assignment.patientId,
+                    patientName: assignment.patientName,
+                    folderId: assignment.folderId,
+                    phone: assignment.phone,
+                    visitReason: assignment.visitReason,
+                  };
+                  return (
+                    <tr key={`dentist-assignment-${assignment.assignmentId ?? assignment.id}`}>
+                      <td><strong>{assignment.patientName || patient.patientName}</strong><span className="table-subcopy">{assignment.folderId || patient.folderId || 'No folder ID'}</span></td>
+                      <td>{formatPhoneNumber(assignment.phone || patient.phone)}</td>
+                      <td>{assignment.visitReason || '—'}</td>
+                      <td>{assignment.assignmentDate || '—'}</td>
+                      <td>{assignment.status || 'Assigned'}</td>
+                      <td>
+                        <button className="clinical-workspace-button secondary-action--compact" onClick={() => openClinicalWorkspace(patient)} type="button">
+                          Open clinical workspace
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                }) : (
+                  <tr><td colSpan="6">{dentistAssignments.length ? 'No assignments match the current search.' : 'No patients have been assigned to you yet.'}</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="table-pagination">
+            <span className="table-counter">
+              Showing {paginatedDentistAssignments.length ? (currentAssignmentPage - 1) * assignmentRowsPerPage + 1 : 0}
+              {' - '}
+              {Math.min(currentAssignmentPage * assignmentRowsPerPage, filteredDentistAssignments.length)} of {filteredDentistAssignments.length}
+            </span>
+            <div className="reception-action-row">
+              <button
+                className="ghost-button secondary-action--compact"
+                disabled={currentAssignmentPage <= 1}
+                onClick={() => setAssignmentPage((current) => Math.max(1, current - 1))}
+                type="button"
+              >
+                Previous
+              </button>
+              <button
+                className="ghost-button secondary-action--compact"
+                disabled={currentAssignmentPage >= assignmentTotalPages}
+                onClick={() => setAssignmentPage((current) => Math.min(assignmentTotalPages, current + 1))}
+                type="button"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       <section className="module-card">
         <div className="panel-heading workspace-card__header">
           <div>
@@ -1258,6 +1400,7 @@ export function DentistPatientsPage({
           patient={activePatient}
           prescriptionForm={prescriptionForm}
           prescriptions={prescriptions}
+          procedureBillingSummary={procedureBillingSummary}
           savingMedical={savingMedical}
           savingPrescription={savingPrescription}
           setActiveTab={handleTabChange}

@@ -575,7 +575,7 @@ function useDentiplusPortal() {
       const refreshError = error instanceof Error ? error.message : 'An unexpected refresh error occurred.';
       return {
         ...response,
-        refreshWarning: `The assignment and payment were saved, but the queue could not refresh. Reload the page to see the updated record. ${refreshError}`,
+        refreshWarning: `The assignment was saved, but the queue could not refresh. Reload the page to see the updated record. ${refreshError}`,
       };
     }
 
@@ -589,6 +589,25 @@ function useDentiplusPortal() {
 
     const response = await api.completeAssignment(token, values);
     await refreshReceptionWorkspace(token);
+
+    return response;
+  }
+
+  async function handleCancelAssignment(values) {
+    if (!token) {
+      throw new Error('Sign in again before cancelling an assignment.');
+    }
+
+    const response = await api.cancelAssignment(token, values);
+    try {
+      await refreshReceptionWorkspace(token);
+    } catch (error) {
+      const refreshError = error instanceof Error ? error.message : 'An unexpected refresh error occurred.';
+      return {
+        ...response,
+        refreshWarning: `The patient was removed from the waiting list, but the queue could not refresh. Reload the page to see the updated record. ${refreshError}`,
+      };
+    }
 
     return response;
   }
@@ -1175,6 +1194,7 @@ function useDentiplusPortal() {
     handleRegisterPatient,
     handleAssignPatient,
     handleCompleteAssignment,
+    handleCancelAssignment,
     handleCreateProcedureCharge,
     handleCreateProcedureCatalog,
     handleUpdateProcedureCatalog,
@@ -1237,6 +1257,7 @@ function AppWorkspace({
   onRegisterPatient,
   onAssignPatient,
   onCompleteAssignment,
+  onCancelAssignment,
   onCreateProcedureCharge,
   onUpdateProcedureChargeBilling,
   onDeleteProcedureChargeBilling,
@@ -1431,7 +1452,9 @@ function AppWorkspace({
           onUpdatePrescription={onUpdatePrescription}
           onLoadMedicalRecords={onLoadMedicalRecords}
           onLoadPrescriptions={onLoadPrescriptions}
+          onRefreshProcedureCharges={onRefreshProcedureCharges}
           patients={portalData?.patients}
+          procedureCharges={procedureChargesData}
         />
       ) : role === 'admin' || role === 'receptionist' ? (
         <ReceptionPatientDatabasePage
@@ -1474,9 +1497,9 @@ function AppWorkspace({
       role === 'receptionist' ? (
         <ReceptionAssignPatientPage
           assignments={assignmentsData}
-          insurance={portalData?.insurance}
-          onAssignPatient={(values) => submitAndPrintReceipt(handleAssignPatient, values)}
+          onAssignPatient={onAssignPatient}
           onCompleteAssignment={onCompleteAssignment}
+          onCancelAssignment={onCancelAssignment}
         />
       ) : (
         <div className="workspace-grid workspace-grid--split">
@@ -1519,9 +1542,9 @@ function AppWorkspace({
           appointments={portalData?.appointments}
           assignments={assignmentsData}
           insurance={portalData?.insurance}
-          onAssignPatient={(values) => submitAndPrintReceipt(handleAssignPatient, values)}
+          onAssignPatient={onAssignPatient}
           onCreateAppointment={onCreateAppointment}
-          onRegisterPatient={(values) => submitAndPrintReceipt(handleRegisterPatient, values)}
+          onRegisterPatient={(values) => submitAndPrintReceipt(onRegisterPatient, values)}
           patients={portalData?.patients}
         />
       ) : (
@@ -1657,7 +1680,10 @@ function AppWorkspace({
           onUpdatePrescription={onUpdatePrescription}
           onLoadMedicalRecords={onLoadMedicalRecords}
           onLoadPrescriptions={onLoadPrescriptions}
+          onRefreshProcedureCharges={onRefreshProcedureCharges}
+          assignments={assignmentsData}
           patients={portalData?.patients}
+          procedureCharges={procedureChargesData}
         />
       ) : (
         <FormPanel
@@ -1678,7 +1704,9 @@ function AppWorkspace({
           onUpdatePrescription={onUpdatePrescription}
           onLoadMedicalRecords={onLoadMedicalRecords}
           onLoadPrescriptions={onLoadPrescriptions}
+          onRefreshProcedureCharges={onRefreshProcedureCharges}
           patients={portalData?.patients}
+          procedureCharges={procedureChargesData}
         />
       ) : (
         <FormPanel
@@ -1699,7 +1727,9 @@ function AppWorkspace({
           onUpdatePrescription={onUpdatePrescription}
           onLoadMedicalRecords={onLoadMedicalRecords}
           onLoadPrescriptions={onLoadPrescriptions}
+          onRefreshProcedureCharges={onRefreshProcedureCharges}
           patients={portalData?.patients}
+          procedureCharges={procedureChargesData}
         />
       ) : (
         <FormPanel
@@ -1720,7 +1750,9 @@ function AppWorkspace({
           onUpdatePrescription={onUpdatePrescription}
           onLoadMedicalRecords={onLoadMedicalRecords}
           onLoadPrescriptions={onLoadPrescriptions}
+          onRefreshProcedureCharges={onRefreshProcedureCharges}
           patients={portalData?.patients}
+          procedureCharges={procedureChargesData}
         />
       ) : (
         <FormPanel
@@ -2036,6 +2068,7 @@ export default function App() {
     setCurrentView,
     setMobileOpen,
     handleAssignPatient,
+    handleCancelAssignment,
     handleCreateAppointment,
     handleCreateBillingPayment,
     handleCreateFrontdeskBill,
@@ -2145,6 +2178,7 @@ export default function App() {
       onDeleteProcedureCatalog={handleDeleteProcedureCatalog}
       onRefreshProcedureCharges={handleRefreshDentistProcedureCharges}
       onCompleteAssignment={handleCompleteAssignment}
+      onCancelAssignment={handleCancelAssignment}
       onLoadMedicalRecords={handleLoadMedicalRecords}
       onLoadPrescriptions={handleLoadPrescriptions}
       onLoadReceipt={handleLoadReceipt}

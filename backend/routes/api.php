@@ -70,6 +70,7 @@ return [
         '/api/v1/medical-records/update' => [ClinicalRecordsController::class, 'updateMedicalRecord'],
         '/api/v1/patient-assignments' => [AssignmentController::class, 'store'],
         '/api/v1/patient-assignments/complete' => [AssignmentController::class, 'complete'],
+        '/api/v1/patient-assignments/cancel' => [AssignmentController::class, 'cancel'],
         '/api/v1/patients' => [PatientController::class, 'store'],
         '/api/v1/patients/update' => [PatientController::class, 'update'],
         '/api/v1/patients/delete' => [PatientController::class, 'delete'],

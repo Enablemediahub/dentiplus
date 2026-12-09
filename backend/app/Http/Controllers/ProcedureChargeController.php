@@ -26,6 +26,7 @@ final class ProcedureChargeController extends Controller
             'queueItems' => $role === 'dentist' ? $this->queueItems($pdo, $role, $staffId) : [],
             'procedures' => $this->procedures($pdo),
             'pendingItems' => $role === 'dentist' ? $this->pendingItems($pdo, $role, $staffId) : [],
+            'patientBillingSummaries' => $role === 'dentist' ? $this->patientBillingSummaries($pdo, $staffId) : [],
             'metrics' => $this->procedureMetrics($pdo),
         ]);
     }
@@ -76,8 +77,28 @@ final class ProcedureChargeController extends Controller
         $pdo->beginTransaction();
 
         try {
+            $assignment = $pdo->prepare(
+                'SELECT id
+                 FROM patient_assignments
+                 WHERE id = :assignment_id
+                   AND patient_id = :patient_id
+                   AND dentist_id = :dentist_id
+                   AND status = :status
+                 FOR UPDATE'
+            );
+            $assignment->execute([
+                'assignment_id' => $assignmentId,
+                'patient_id' => $patientId,
+                'dentist_id' => $staffId,
+                'status' => 'waiting',
+            ]);
+            if (!$assignment->fetch(PDO::FETCH_ASSOC)) {
+                throw new \RuntimeException('The selected patient assignment is no longer available for this dentist.');
+            }
+
             $statement = $pdo->prepare(
                 'INSERT INTO billing_records (
+                    assignment_id,
                     patient_id,
                     dentist_id,
                     dentist_name,
@@ -93,6 +114,7 @@ final class ProcedureChargeController extends Controller
                     bill_type,
                     branch
                 ) VALUES (
+                    :assignment_id,
                     :patient_id,
                     :dentist_id,
                     :dentist_name,
@@ -110,6 +132,7 @@ final class ProcedureChargeController extends Controller
                 )'
             );
             $statement->execute([
+                'assignment_id' => $assignmentId,
                 'patient_id' => $patientId,
                 'dentist_id' => $staffId,
                 'dentist_name' => $dentistName,
@@ -162,6 +185,7 @@ final class ProcedureChargeController extends Controller
             'queueItems' => $this->queueItems($pdo, $role, $staffId),
             'procedures' => $this->procedures($pdo),
             'pendingItems' => $this->pendingItems($pdo, $role, $staffId),
+            'patientBillingSummaries' => $this->patientBillingSummaries($pdo, $staffId),
             'metrics' => $this->procedureMetrics($pdo),
         ]);
     }
@@ -234,6 +258,7 @@ final class ProcedureChargeController extends Controller
             'queueItems' => $this->queueItems($pdo, $role, $staffId),
             'procedures' => $this->procedures($pdo),
             'pendingItems' => $this->pendingItems($pdo, $role, $staffId),
+            'patientBillingSummaries' => $this->patientBillingSummaries($pdo, $staffId),
             'metrics' => $this->procedureMetrics($pdo),
         ]);
     }
@@ -284,6 +309,7 @@ final class ProcedureChargeController extends Controller
             'queueItems' => $this->queueItems($pdo, $role, $staffId),
             'procedures' => $this->procedures($pdo),
             'pendingItems' => $this->pendingItems($pdo, $role, $staffId),
+            'patientBillingSummaries' => $this->patientBillingSummaries($pdo, $staffId),
             'metrics' => $this->procedureMetrics($pdo),
         ]);
     }
@@ -416,7 +442,7 @@ final class ProcedureChargeController extends Controller
              INNER JOIN patients p ON p.id = pa.patient_id
              WHERE pa.status = 'waiting'
                AND pa.dentist_id = :dentist_id
-             ORDER BY pa.assignment_time ASC, pa.id ASC"
+             ORDER BY pa.assignment_time DESC, pa.id DESC"
         );
         $statement->execute(['dentist_id' => $staffId]);
 
@@ -432,6 +458,7 @@ final class ProcedureChargeController extends Controller
                 'folderId' => (string) ($row['folder_id'] ?? ''),
                 'phone' => (string) ($row['phone'] ?? ''),
                 'visitReason' => (string) ($row['assignment_visit_reason'] ?? ''),
+                'assignmentDate' => isset($row['assignment_time']) ? date('Y-m-d', strtotime((string) $row['assignment_time'])) : '',
                 'assignmentTime' => isset($row['assignment_time']) ? date('g:i A', strtotime((string) $row['assignment_time'])) : '',
             ];
         }, $statement->fetchAll(PDO::FETCH_ASSOC));
@@ -516,6 +543,33 @@ final class ProcedureChargeController extends Controller
                 'canDelete' => $this->canModifyPendingBill($row),
             ];
         }, $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    private function patientBillingSummaries(PDO $pdo, int $staffId): array
+    {
+        if ($staffId <= 0) {
+            return [];
+        }
+
+        $statement = $pdo->prepare(
+            "SELECT
+                patient_id,
+                COUNT(*) AS bill_count,
+                COALESCE(SUM(amount), 0) AS billed_amount,
+                COALESCE(SUM(remaining_amount), 0) AS remaining_amount
+             FROM billing_records
+             WHERE dentist_id = :dentist_id
+               AND bill_type = 'procedure_charge'
+             GROUP BY patient_id"
+        );
+        $statement->execute(['dentist_id' => $staffId]);
+
+        return array_map(static fn (array $row): array => [
+            'patientId' => (int) ($row['patient_id'] ?? 0),
+            'billCount' => (int) ($row['bill_count'] ?? 0),
+            'billedAmount' => (float) ($row['billed_amount'] ?? 0),
+            'remainingAmount' => (float) ($row['remaining_amount'] ?? 0),
+        ], $statement->fetchAll(PDO::FETCH_ASSOC));
     }
 
     private function editableBillingById(PDO $pdo, int $billingId, int $staffId): ?array
@@ -726,6 +780,7 @@ final class ProcedureChargeController extends Controller
         $this->ensureColumn($pdo, 'billing_records', 'registration_fee', "ALTER TABLE billing_records ADD COLUMN registration_fee DECIMAL(10,2) DEFAULT 0.00 AFTER bill_type");
         $this->ensureColumn($pdo, 'billing_records', 'consultation_fee', "ALTER TABLE billing_records ADD COLUMN consultation_fee DECIMAL(10,2) DEFAULT 0.00 AFTER registration_fee");
         $this->ensureColumn($pdo, 'billing_records', 'branch', 'ALTER TABLE billing_records ADD COLUMN branch VARCHAR(100) NULL AFTER consultation_fee');
+        $this->ensureColumn($pdo, 'billing_records', 'assignment_id', 'ALTER TABLE billing_records ADD COLUMN assignment_id INT NULL DEFAULT NULL');
     }
 
     private function ensureColumn(PDO $pdo, string $table, string $column, string $sql): void

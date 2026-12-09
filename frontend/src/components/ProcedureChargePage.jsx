@@ -496,7 +496,7 @@ export function ProcedureChargePage({
                 <th>Patient</th>
                 <th>Phone</th>
                 <th>Visit reason</th>
-                <th>Time</th>
+                <th>Assigned date</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -509,7 +509,7 @@ export function ProcedureChargePage({
                   </td>
                   <td>{formatPhoneNumber(item.phone)}</td>
                   <td>{item.visitReason}</td>
-                  <td>{item.assignmentTime}</td>
+                  <td>{item.assignmentDate || '—'}</td>
                   <td>
                     <button
                       className="clinical-workspace-button secondary-action--compact"
