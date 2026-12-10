@@ -3,6 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "$0")" && pwd)"
 RUN_LOGS="$ROOT/run-logs"
+COMPOSE_FILE="$ROOT/compose.yaml"
+COMPOSE_PROJECT="dentiplus"
 
 stop_process() {
     local label="$1"
@@ -49,5 +51,11 @@ stop_process() {
 }
 
 stop_process "Frontend" "$RUN_LOGS/frontend.pid" "$ROOT/frontend/node_modules/vite/bin/vite.js"
-stop_process "Backend" "$RUN_LOGS/backend.pid" "$ROOT/backend/public/router.php"
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 \
+    && [[ -n "$(docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" ps --status running -q backend 2>/dev/null)" ]]; then
+    docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" stop backend
+    echo "Backend stopped (Docker)."
+else
+    stop_process "Backend" "$RUN_LOGS/backend.pid" "$ROOT/backend/public/router.php"
+fi
 echo "Dentiplus stop routine completed."

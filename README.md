@@ -15,36 +15,34 @@ dentiplus/
 
 ## Quick Start
 
-1. Start the local MySQL database and phpMyAdmin with Docker: `docker compose up -d --wait database phpmyadmin`.
-2. Set the local backend database settings in `backend/.env` (see `backend/.env.example`).
-3. Import your eDental schema/data into the `u363431941_edental` database. For example:
-   - `docker compose exec -T database mysql -u root u363431941_edental < /path/to/your-edental-dump.sql`
-4. Install frontend dependencies:
-   - `cd frontend`
-   - `npm install`
-5. Start the frontend from the project root:
-   - `npm run frontend`
-6. Start the backend API from the project root:
-   - `npm run backend`
+1. Start the existing Docker MySQL container with the `u363431941_edental` database imported and published on host port `3308`.
+2. Set the database name and credentials in `backend/.env`; the Docker backend connects to MySQL through `host.docker.internal`.
+3. Install frontend dependencies: `cd frontend && npm install`.
+4. Start both local servers from the project root: `bash ./start-dentiplus.sh`.
 
 ### macOS start/stop scripts
 
 After installing the frontend dependencies, run these from the project root:
 
-- Start the database and phpMyAdmin: `docker compose up -d --wait database phpmyadmin`
 - Start both servers in the background: `bash ./start-dentiplus.sh`
 - Stop both servers: `bash ./stop-dentiplus.sh`
-- Stop the database without deleting its data: `docker compose stop database`
 
-The Docker database is isolated from other local MySQL containers, listens only on `127.0.0.1:3308`, and keeps its files in the `dentiplus-mysql-data` volume. It has no password and both MySQL and phpMyAdmin are bound to localhost only. Open `http://127.0.0.1:8083` and log in as `root` with the password field left blank. Do not expose these services beyond your machine without setting a password. The included SQL dump is not bundled with this repository, so import your own copy before using the API.
+The scripts write logs to `run-logs/`. They require Node.js and the frontend dependencies. If PHP is not installed locally, the macOS script starts the backend in Docker; Docker Desktop with Compose must be running.
 
-The start/stop scripts write logs to `run-logs/`. They require Node.js, PHP, and the frontend dependencies to be installed.
+The Docker backend connects to MySQL through `host.docker.internal`. By default it uses host port `3308`, matching a Docker-published MySQL port of `3308:3306`. Set `DENTIPLUS_DB_PORT` when starting if MySQL is published on a different host port:
+
+```sh
+DENTIPLUS_DB_PORT=3306 bash ./start-dentiplus.sh
+```
+
+The script uses backend port `8000` when available and automatically selects the next free port through `8010` if it is occupied. To choose a port explicitly, set `DENTIPLUS_API_PORT`.
+
+The backend reads the database name and credentials from `backend/.env`. Make sure the schema is imported before using the API. Docker backend logs are available with `docker compose -p dentiplus -f compose.yaml logs -f backend`. Stopping Dentiplus does not stop or delete the separate MySQL container.
 
 Default local URLs:
 
 - Frontend: `http://localhost:5176`
-- Backend API: `http://127.0.0.1:8000/api/v1`
-- phpMyAdmin: `http://127.0.0.1:8083`
+- Backend API: the port printed by the startup script (usually `http://127.0.0.1:8000/api/v1`)
 
 If you prefer, you can still run the frontend directly inside `frontend/` with `npm run dev`.
 

@@ -1,32 +1,13 @@
-name: dentiplus
-
 services:
-  database:
-    image: mysql:8.0
-    environment:
-      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-      MYSQL_DATABASE: u363431941_edental
+  backend:
+    build:
+      context: ./backend
     ports:
-      - "127.0.0.1:3308:3306"
+      - "127.0.0.1:${DENTIPLUS_API_PORT:-8000}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      DB_HOST: ${DENTIPLUS_DB_HOST:-host.docker.internal}
+      DB_PORT: ${DENTIPLUS_DB_PORT:-3308}
     volumes:
-      - dentiplus-mysql-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "--host=127.0.0.1", "--user=root", "--silent"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  phpmyadmin:
-    image: phpmyadmin:5
-    depends_on:
-      database:
-        condition: service_healthy
-    environment:
-      PMA_HOST: database
-      PMA_PORT: 3306
-      PMA_ARBITRARY: "0"
-    ports:
-      - "127.0.0.1:8083:80"
-
-volumes:
-  dentiplus-mysql-data:
+      - ./backend:/var/www/html

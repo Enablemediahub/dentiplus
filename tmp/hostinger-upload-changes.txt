@@ -1,19 +1,25 @@
 Dentiplus incremental Hostinger upload
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 Package folder: tmp/hostinger-package
 
 Upload only these files from the package to the matching paths in the existing Hostinger deployment:
 
+Backend:
 1. app/Http/Controllers/AssignmentController.php
-2. app/Http/Controllers/ProcedureChargeController.php
-3. routes/api.php
-4. public_html/assets/index-C0SBQB6P.js
-5. public_html/assets/index-xjGj2KBQ.css
-6. public_html/index.html
+2. app/Http/Controllers/BillingController.php
+3. app/Http/Controllers/DashboardController.php
+4. app/Http/Controllers/InsuranceController.php
+5. app/Http/Controllers/PatientController.php
+6. app/Http/Controllers/ProcedureChargeController.php
+7. app/Support/WalkinBilling.php
+8. routes/api.php
 
-Upload both controllers and routes/api.php first, then both hashed frontend assets. Upload public_html/index.html last so it only references assets already present on the server. Keep old hashed assets on the server for cached pages.
+Frontend:
+9. public_html/assets/index-Ct4xHYC2.js
+10. public_html/assets/index-xjGj2KBQ.css
+11. public_html/index.html
 
-This update adds patient-linked registration/consultation payment history and dentist procedure billing audits to Reports; Excel/PDF export and 50-row-increment pagination; and dentist workflow improvements. Report filters use the receptionist and dentist names displayed in the table without duplicate rows from staff-branch joins. The frontend refresh callback is passed through AppWorkspace to prevent a bootstrap ReferenceError. Walk-in registration passes the correct in-scope registration callback into the receipt flow, records applicable registration/consultation payments, and opens the actual print dialog only after the server confirms registration and receipt creation. A preparation popup may open at submission time to avoid browser popup blocking. The dentist’s Procedure Charges “Assigned patients / Ready to charge” queue is sorted newest assignment first. Medical Records adds a newest-to-oldest list of assignments scoped to the signed-in dentist alongside the existing patient table, with a default of 10 rows and page-size choices in increments of 10 up to 50. The shared live-search/filter bar appears before both Medical Records tables and searches both. The clinical workspace displays the current procedure-charge balance in prominent text, confirms when all procedure charges are settled, or indicates when no procedure charges have been billed. Assignment dialogs only select the patient, dentist, and visit reason in a single column; they no longer collect or create registration/consultation bills. Successful assignment appears in a prominent status banner above the filters. Receptionists can cancel a waiting-list assignment; it is retained as cancelled history and the patient returns to the registered list. On first cancellation, the backend adds the registered value to the patients.status ENUM if needed, preserving existing options. Registration/consultation fees remain part of walk-in registration. Procedure billing summaries are limited to bills belonging to the signed-in dentist. Reports show patient-linked front-desk invoices, payment methods, transaction references, and receipt numbers. Partial payments are not guessed to apply to an individual fee. New dentist bills store their assignment ID; ambiguous legacy dentist bill matches are called out. Receipt status confirms a stored record, not physical printing. The first report request adds nullable billing_id and assignment_id columns to patient_assignments and billing_records if missing, so the database account needs ALTER TABLE permission.
+Upload the backend files first, then both frontend assets. Upload public_html/index.html last. Keep old hashed assets on the server. Do not upload .env, logs, or local startup scripts.
 
-Do not upload .env, .env.example, .env.hostinger.example, local logs, or local startup scripts. Keep the existing server-side .env unchanged.
+The frontend now reports the failing endpoint and HTTP status when an API error has no server message. A successful save followed by a refresh error is shown as a save with a warning. Before retrying a failed registration, check whether the patient was already created to avoid duplicates.

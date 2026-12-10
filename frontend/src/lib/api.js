@@ -67,11 +67,12 @@ async function request(path, options = {}) {
   try {
     payload = text ? JSON.parse(text) : null;
   } catch (error) {
-    throw new Error(`The API returned a non-JSON response for ${path}.`);
+    throw new Error(`The API request to ${path} returned a non-JSON response (HTTP ${response.status}).`);
   }
 
   if (!response.ok) {
-    throw new Error(payload?.message ?? 'The request failed. Check the backend connection and try again.');
+    const message = typeof payload?.message === 'string' ? payload.message.trim() : '';
+    throw new Error(message || `The API request to ${path} failed (HTTP ${response.status}).`);
   }
 
   return payload;

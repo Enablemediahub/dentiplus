@@ -553,6 +553,28 @@ function useDentiplusPortal() {
     try {
       await refreshReceptionWorkspace(token);
     } catch (error) {
+      const item = response?.item;
+      if (item) {
+        setPortalData((current) => {
+          if (!current) {
+            return current;
+          }
+
+          const currentPatients = current.patients ?? {};
+          const items = (currentPatients.items ?? []).filter((patient) => patient.id !== item.id);
+          const walkinItems = (currentPatients.walkinItems ?? []).filter((patient) => patient.id !== item.id);
+
+          return {
+            ...current,
+            patients: {
+              ...currentPatients,
+              items: [item, ...items],
+              walkinItems: [item, ...walkinItems],
+            },
+          };
+        });
+      }
+
       const refreshError = error instanceof Error ? error.message : 'An unexpected refresh error occurred.';
       return {
         ...response,

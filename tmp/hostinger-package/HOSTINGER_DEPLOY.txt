@@ -1,21 +1,26 @@
 Dentiplus Hostinger deployment
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 Incremental upload files
 Upload these files from this package to the matching paths in the existing Hostinger deployment:
 
 Backend:
 1. app/Http/Controllers/AssignmentController.php
-2. app/Http/Controllers/ProcedureChargeController.php
-3. routes/api.php
+2. app/Http/Controllers/BillingController.php
+3. app/Http/Controllers/DashboardController.php
+4. app/Http/Controllers/InsuranceController.php
+5. app/Http/Controllers/PatientController.php
+6. app/Http/Controllers/ProcedureChargeController.php
+7. app/Support/WalkinBilling.php
+8. routes/api.php
 
 Frontend:
-4. public_html/assets/index-C0SBQB6P.js
-5. public_html/assets/index-xjGj2KBQ.css
-6. public_html/index.html
+9. public_html/assets/index-Ct4xHYC2.js
+10. public_html/assets/index-xjGj2KBQ.css
+11. public_html/index.html
 
 Upload order
-1. Upload both backend controllers and routes/api.php.
+1. Upload all backend controllers, app/Support/WalkinBilling.php, and routes/api.php first.
 2. Upload both hashed frontend assets.
 3. Upload public_html/index.html last; it references the new JavaScript and CSS assets.
 4. Keep old hashed assets on the server so cached pages can still load.
@@ -30,6 +35,7 @@ What this update includes
 - Successful assignment is confirmed in a prominent status banner above the waiting-list filters.
 - Receptionists can cancel a waiting-list assignment. It stays in the assignment history as cancelled, and the patient returns to the registered list.
 - Walk-in registration passes the in-scope registration callback into the receipt flow to avoid an undefined-handler error.
+- API errors now display the request endpoint and HTTP status when the server does not provide a message. A successful patient save followed by a failed workspace refresh is reported as a save with a refresh warning, rather than a registration failure.
 - On first cancellation, the backend adds the registered value to the patients.status ENUM if needed, preserving existing options. The database user needs permission to alter that column.
 - The first report request adds nullable billing_id and assignment_id columns when missing. The database user must have permission to alter patient_assignments and billing_records.
 

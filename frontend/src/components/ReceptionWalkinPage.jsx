@@ -198,6 +198,7 @@ export function ReceptionWalkinPage({
 }) {
   const [search, setSearch] = React.useState('');
   const [successMessage, setSuccessMessage] = React.useState('');
+  const [refreshWarning, setRefreshWarning] = React.useState('');
   const [isRegistrationOpen, setIsRegistrationOpen] = React.useState(false);
   const [isAppointmentOpen, setIsAppointmentOpen] = React.useState(false);
   const [isAssignOpen, setIsAssignOpen] = React.useState(false);
@@ -247,13 +248,22 @@ export function ReceptionWalkinPage({
             >
               Quick appointment
             </button>
-            <button className="primary-button" onClick={() => setIsRegistrationOpen(true)} type="button">
+            <button
+              className="primary-button"
+              onClick={() => {
+                setSuccessMessage('');
+                setRefreshWarning('');
+                setIsRegistrationOpen(true);
+              }}
+              type="button"
+            >
               New walk-in registration
             </button>
           </div>
         </div>
 
         {successMessage ? <p aria-live="polite" className="form-success" role="status">{successMessage}</p> : null}
+        {refreshWarning ? <p aria-live="polite" className="form-error" role="alert">{refreshWarning}</p> : null}
 
         <div className="reception-filter-strip">
           <label className="field-block reception-inline-field reception-search-field reception-walkin-search">
@@ -385,11 +395,13 @@ export function ReceptionWalkinPage({
         insuranceCatalog={insuranceCatalog}
         isOpen={isRegistrationOpen}
         onClose={() => setIsRegistrationOpen(false)}
-        onSuccess={(response) => setSuccessMessage([
-          response?.message ?? 'Patient registered successfully.',
-          response?.refreshWarning,
-          response?.receiptWarning,
-        ].filter(Boolean).join(' '))}
+        onSuccess={(response) => {
+          setSuccessMessage(response?.message ?? 'Patient registered successfully.');
+          setRefreshWarning([
+            response?.refreshWarning,
+            response?.receiptWarning,
+          ].filter(Boolean).join(' '));
+        }}
         onSubmit={onRegisterPatient}
       />
       <AppointmentBookingModal
