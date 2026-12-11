@@ -5,7 +5,8 @@ export function WalkinPaymentFields({ fees, payment, onChange, insuranceCatalog 
   const total = Number(fees.registrationFee) + Number(fees.consultationFee);
   const amount = Number(payment.payment_amount || 0);
   const usesInsurance = payment.payment_method === 'insurance';
-  const needsTransactionId = ['mobile_money', 'card'].includes(payment.payment_method);
+  const needsTransactionId = ['mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'].includes(payment.payment_method);
+  const referenceLabel = ({ mobile_money: 'Mobile Money transaction ID', card: 'Card transaction ID', pos_momo: 'POS MoMo reference', pos_card: 'POS Card reference', check: 'Cheque number', bank_transfer: 'Bank transfer reference' })[payment.payment_method];
   const insurance = payment.insurance ?? {};
   const insuranceTypeOptions = (insuranceCatalog.length > 0 ? insuranceCatalog : DEFAULT_INSURANCE_NAMES)
     .map(normalizeInsuranceNameOption)
@@ -51,12 +52,16 @@ export function WalkinPaymentFields({ fees, payment, onChange, insuranceCatalog 
             <option value="cash">Cash</option>
             <option value="mobile_money">Mobile Money</option>
             <option value="card">Card</option>
+            <option value="pos_momo">POS MoMo</option>
+            <option value="pos_card">POS Card</option>
+            <option value="check">Check</option>
+            <option value="bank_transfer">Bank Transfer</option>
             <option value="insurance">Insurance</option>
           </select>
         </label>
         {needsTransactionId ? (
           <label className="field-block">
-            <span>{payment.payment_method === 'mobile_money' ? 'Mobile Money transaction ID' : 'Card transaction ID'}</span>
+            <span>{referenceLabel}</span>
             <input
               name="transaction_id"
               onChange={onChange}

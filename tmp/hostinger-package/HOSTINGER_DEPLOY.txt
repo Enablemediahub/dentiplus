@@ -2,30 +2,13 @@ Dentiplus Hostinger deployment
 Last updated: 2026-12-11
 
 Incremental upload files
-Upload these files from this package to the matching paths in the existing Hostinger deployment:
+Upload only these files for the latest Open bills change:
 
-Backend:
-1. app/Http/Controllers/AssignmentController.php
-2. app/Http/Controllers/BillingController.php
-3. app/Http/Controllers/DashboardController.php
-4. app/Http/Controllers/InsuranceController.php
-5. app/Http/Controllers/PatientController.php
-6. app/Http/Controllers/ProcedureChargeController.php
-7. app/Http/Controllers/SettingsController.php
-8. app/Http/Controllers/EndOfDayReportController.php
-9. app/Support/WalkinBilling.php
-10. routes/api.php
+1. app/Http/Controllers/BillingController.php
+2. public_html/assets/index-D_0XSmNd.js
+3. public_html/index.html
 
-Frontend:
-11. public_html/assets/index-D5WRqei8.js
-12. public_html/assets/index-CQnDOh6Z.css
-13. public_html/index.html
-
-Upload order
-1. Upload all listed backend controllers, app/Support/WalkinBilling.php, and routes/api.php first.
-2. Upload both hashed frontend assets.
-3. Upload public_html/index.html last; it references the new JavaScript and CSS assets.
-4. Keep old hashed assets on the server so cached pages can still load.
+Upload app/Http/Controllers/BillingController.php first, then the JavaScript bundle. Upload public_html/index.html last. The stylesheet is unchanged. Keep old hashed assets on the server.
 
 What this update includes
 - Assignment reports filter by the receptionist and dentist names displayed in the table and avoid duplicate rows caused by staff-branch joins. They show registration/consultation invoices and payments linked to each patient, even when the payment happened before assignment. These patient-level totals repeat for each assignment; fees from fully settled invoices are marked paid, while partial invoice payments are not assigned to a specific fee component. Dentist procedure billing remains a separate audit.
@@ -47,9 +30,8 @@ What this update includes
 - The frontend bundle fixes the undefined handleSavePricing bootstrap error and improves contrast for modal headings in both themes.
 - On first cancellation, the backend adds the registered value to the patients.status ENUM if needed, preserving existing options. The database user needs permission to alter that column.
 - The first report request adds nullable billing_id and assignment_id columns when missing. The database user must have permission to alter patient_assignments and billing_records.
-- The receptionist dashboard has a dated end-of-day report preview that can be printed or saved as PDF. It includes payment transaction details and method totals, insurance coverage, patient registrations, eDental Store sales and line items, and patient assignments with dentists. Store payment methods are not captured in the current schema, so store totals appear separately.
-- Admins can request the same report for any date and selected receptionist. Receptionist requests are restricted to the signed-in receptionist; admin requests validate that the selected staff account has the Receptionist role.
-- The preview uses the browser print dialog to save as PDF. The generated PDF is a snapshot of server data, but no PDF edit restriction or digital signature is applied.
+- The receptionist end-of-day report includes patient payment methods, store sales by payment method and reference, registrations, patient assignments, and procedures. Payment method totals combine patient payments and store sales and include a grand total. Receptionists can share the report PDF through WhatsApp file sharing when supported; otherwise it downloads and WhatsApp Web opens for manual attachment. The PDF filename uses the receptionist first name and date. Admins can view any date and selected receptionist and download an Excel-compatible workbook or PDF. The PDF follows the preview layout; editing restrictions and digital signatures are not applied. The first report/store request adds payment_method and transaction_id columns to store_sales; the database user needs ALTER permission. The Consultation / registration popup requests a payment reference for non-cash, non-insurance methods and carries it into payment processing. Consultation / registration bills do not appear under Open bills. In the latest Open bills update, BillingController excludes consultation / registration bills from Open bills, including legacy frontdesk bill records. Delete bill is disabled for procedure charge rows; other bill types retain their delete action.
+- Receptionist report requests are restricted to the signed-in receptionist; admin requests validate that the selected staff account has the Receptionist role.
 
 Do not upload .env, .env.example, .env.hostinger.example, local logs, or local startup scripts during an incremental update. Keep the existing server-side .env unchanged.
 

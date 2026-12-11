@@ -1,10 +1,20 @@
 import React from 'react';
+import { downloadEndOfDayExcel, shareEndOfDayPdfViaWhatsApp } from '../lib/endOfDayExports';
 
 function money(value) {
   return `GHS ${Number(value ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function ReportTable({ columns, rows, emptyLabel }) {
+function methodLabel(method) {
+  const labels = {
+    cash: 'Cash', mobile_money: 'Mobile Money', card: 'Card', paystack: 'Paystack',
+    pos_momo: 'POS MoMo', pos_card: 'POS Card', check: 'Check', cheque: 'Check',
+    bank: 'Bank', bank_transfer: 'Bank Transfer', insurance: 'Insurance',
+  };
+  return labels[String(method ?? '').toLowerCase()] ?? method ?? 'Other';
+}
+
+function ReportTable({ columns, rows, emptyLabel, footer }) {
   return (
     <div className="daily-report-table-wrap">
       <table className="daily-report-table">
@@ -16,24 +26,52 @@ function ReportTable({ columns, rows, emptyLabel }) {
             </tr>
           )) : <tr><td colSpan={columns.length}>{emptyLabel}</td></tr>}
         </tbody>
+        {footer ? <tfoot>{footer}</tfoot> : null}
       </table>
     </div>
   );
 }
 
-export function EndOfDayReportPreview({ report, onClose }) {
+export function EndOfDayReportPreview({ report, onClose, isAdmin = false }) {
+  const [sharing, setSharing] = React.useState(false);
+  const [shareFeedback, setShareFeedback] = React.useState('');
   if (!report) return null;
+
+  async function shareOnWhatsApp() {
+    setSharing(true);
+    setShareFeedback('');
+    try {
+      const result = await shareEndOfDayPdfViaWhatsApp(report);
+      setShareFeedback(result === 'fallback'
+        ? `Saved ${report.receptionistFirstName || 'Receptionist'}-${report.date}.pdf and opened WhatsApp Web. Attach the saved PDF to a contact or group.`
+        : 'Choose WhatsApp, then select a contact or group to send the PDF.');
+    } catch (error) {
+      if (error?.name !== 'AbortError') setShareFeedback(error instanceof Error ? error.message : 'Unable to share the PDF.');
+    } finally {
+      setSharing(false);
+    }
+  }
 
   return (
     <div className="daily-report-backdrop daily-report-print-root" onClick={onClose} role="presentation">
       <section aria-labelledby="daily-report-title" aria-modal="true" className="daily-report-sheet" onClick={(event) => event.stopPropagation()} role="dialog">
         <div className="daily-report-actions">
-          <span>Review this report, then save it as a PDF.</span>
+          <span>{isAdmin ? 'Review the report and export the records.' : 'Review the report, then send its PDF through WhatsApp.'}</span>
           <div>
             <button className="ghost-button secondary-action--compact" onClick={onClose} type="button">Close preview</button>
-            <button className="primary-button" onClick={() => window.print()} type="button">Download as PDF</button>
+            {isAdmin ? (
+              <>
+                <button className="ghost-button secondary-action--compact" onClick={() => downloadEndOfDayExcel(report)} type="button">Download as Excel</button>
+                <button className="primary-button" onClick={() => window.print()} type="button">Download as PDF</button>
+              </>
+            ) : (
+              <button className="primary-button" disabled={sharing} onClick={shareOnWhatsApp} type="button">
+                {sharing ? 'Preparing PDF…' : 'Send via WhatsApp'}
+              </button>
+            )}
           </div>
         </div>
+        {shareFeedback ? <p aria-live="polite" className="daily-report-share-feedback" role="status">{shareFeedback}</p> : null}
 
         <header className="daily-report-heading">
           <div>
@@ -54,17 +92,19 @@ export function EndOfDayReportPreview({ report, onClose }) {
           <article><span>eDental Store sales</span><strong>{money(report.storeSalesTotal)}</strong><small>{report.storeSales.length} sales</small></article>
           <article><span>New registrations</span><strong>{report.registrations.length}</strong><small>Patients registered</small></article>
           <article><span>Patients assigned</span><strong>{report.assignments.length}</strong><small>Assignments recorded</small></article>
+          <article><span>Procedures charged</span><strong>{(report.procedures ?? []).length}</strong><small>Procedure bills recorded</small></article>
         </section>
 
         <section className="daily-report-section">
           <h2>Payment totals by method</h2>
           <ReportTable
             columns={[
-              { key: 'method', label: 'Method' },
+              { key: 'method', label: 'Method', render: (row) => methodLabel(row.method) },
               { key: 'count', label: 'Transactions' },
               { key: 'amount', label: 'Total', render: (row) => money(row.amount) },
             ]}
             emptyLabel="No patient payments were recorded for this date."
+            footer={<tr><th>Total collected</th><th>{report.paymentCollectionCount ?? report.payments.length}</th><th>{money(report.paymentCollectionTotal ?? report.paymentTotal)}</th></tr>}
             rows={report.paymentTotals}
           />
         </section>
@@ -112,11 +152,11 @@ export function EndOfDayReportPreview({ report, onClose }) {
 
         <section className="daily-report-section">
           <h2>eDental Store sales</h2>
-          <p className="daily-report-note">The current store records do not capture payment methods, so sales are reported separately.</p>
           <ReportTable
             columns={[
               { key: 'time', label: 'Sold' }, { key: 'saleId', label: 'Sale ID' },
-              { key: 'items', label: 'Items' }, { key: 'amount', label: 'Total', render: (row) => money(row.amount) },
+              { key: 'items', label: 'Items' }, { key: 'method', label: 'Payment method', render: (row) => methodLabel(row.method) },
+              { key: 'transactionId', label: 'Reference' }, { key: 'amount', label: 'Total', render: (row) => money(row.amount) },
             ]}
             emptyLabel="No store sales were recorded."
             rows={report.storeSales}
@@ -136,7 +176,21 @@ export function EndOfDayReportPreview({ report, onClose }) {
           />
         </section>
 
-        <footer className="daily-report-footer">Generated from Dentiplus records for the selected receptionist and date.</footer>
+        <section className="daily-report-section">
+          <h2>Procedures charged</h2>
+          <ReportTable
+            columns={[
+              { key: 'time', label: 'Billed' }, { key: 'patientName', label: 'Patient' },
+              { key: 'folderId', label: 'Folder' }, { key: 'dentistName', label: 'Dentist' },
+              { key: 'procedures', label: 'Procedures', render: (row) => (row.procedures ?? []).map((item) => `${item.name} (${money(item.amount)})`).join('; ') || 'Procedure details unavailable' },
+              { key: 'amount', label: 'Bill total', render: (row) => money(row.amount) }, { key: 'status', label: 'Status' },
+            ]}
+            emptyLabel="No linked procedure bills were recorded on this date."
+            rows={report.procedures ?? []}
+          />
+        </section>
+
+        <footer className="daily-report-footer">Generated from Dentiplus records for the selected receptionist and date. Payment totals include patient payments and eDental Store sales.</footer>
       </section>
     </div>
   );

@@ -130,6 +130,15 @@ final class StoreController extends Controller
         $this->ensureSchema($pdo);
 
         $items = is_array($payload['items'] ?? null) ? $payload['items'] : [];
+        $paymentMethod = strtolower(trim((string) ($payload['payment_method'] ?? 'cash')));
+        $transactionId = trim((string) ($payload['transaction_id'] ?? ''));
+        $allowedPaymentMethods = ['cash', 'mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'];
+        if (!in_array($paymentMethod, $allowedPaymentMethods, true)) {
+            Response::json(['message' => 'Choose a valid store payment method.'], 422);
+        }
+        if ($paymentMethod !== 'cash' && $transactionId === '') {
+            Response::json(['message' => 'Enter the transaction or payment reference for this method.'], 422);
+        }
         if ($items === []) {
             Response::json(['message' => 'Select at least one store item before processing a sale.'], 422);
         }
@@ -184,13 +193,15 @@ final class StoreController extends Controller
             }
 
             $saleInsert = $pdo->prepare(
-                'INSERT INTO store_sales (receptionist_id, branch, total_amount, created_at)
-                 VALUES (:receptionist_id, :branch, :total_amount, CURRENT_TIMESTAMP)'
+                'INSERT INTO store_sales (receptionist_id, branch, total_amount, payment_method, transaction_id, created_at)
+                 VALUES (:receptionist_id, :branch, :total_amount, :payment_method, :transaction_id, CURRENT_TIMESTAMP)'
             );
             $saleInsert->execute([
                 'receptionist_id' => $staffId > 0 ? $staffId : null,
                 'branch' => $branch !== '' ? $branch : null,
                 'total_amount' => round($totalAmount, 2),
+                'payment_method' => $paymentMethod,
+                'transaction_id' => $transactionId !== '' ? $transactionId : null,
             ]);
 
             $saleId = (int) $pdo->lastInsertId();
@@ -221,6 +232,8 @@ final class StoreController extends Controller
                 'branch' => $branch,
                 'dateLabel' => date('d M Y h:i A'),
                 'totalAmountLabel' => 'GHS ' . number_format(round($totalAmount, 2), 2),
+                'paymentMethod' => $paymentMethod,
+                'transactionId' => $transactionId,
                 'items' => array_map(static fn (array $entry): array => [
                     'name' => $entry['name'],
                     'quantity' => $entry['quantity'],
@@ -265,6 +278,8 @@ final class StoreController extends Controller
                 s.id,
                 s.receptionist_id,
                 s.total_amount,
+                s.payment_method,
+                s.transaction_id,
                 s.created_at,
                 s.branch,
                 COUNT(ssi.id) AS item_count,
@@ -285,7 +300,7 @@ final class StoreController extends Controller
             $params['branch'] = $branch;
         }
 
-        $sql .= ' GROUP BY s.id, s.receptionist_id, s.total_amount, s.created_at, s.branch ORDER BY s.created_at DESC LIMIT 120';
+        $sql .= ' GROUP BY s.id, s.receptionist_id, s.total_amount, s.payment_method, s.transaction_id, s.created_at, s.branch ORDER BY s.created_at DESC LIMIT 120';
         $statement = $pdo->prepare($sql);
         $statement->execute($params);
 
@@ -295,6 +310,8 @@ final class StoreController extends Controller
             'receiptReference' => 'SALE-' . str_pad((string) ($row['id'] ?? 0), 5, '0', STR_PAD_LEFT),
             'totalAmount' => (float) ($row['total_amount'] ?? 0),
             'totalAmountLabel' => 'GHS ' . number_format((float) ($row['total_amount'] ?? 0), 2),
+            'paymentMethod' => (string) ($row['payment_method'] ?? 'cash'),
+            'transactionId' => (string) ($row['transaction_id'] ?? ''),
             'itemCount' => (int) ($row['item_count'] ?? 0),
             'itemCountLabel' => (int) ($row['item_count'] ?? 0) . ' item(s)',
             'unitsSold' => (int) ($row['units_sold'] ?? 0),
@@ -386,6 +403,8 @@ final class StoreController extends Controller
             receptionist_id INT NULL,
             branch VARCHAR(50) NULL,
             total_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            payment_method VARCHAR(40) NOT NULL DEFAULT 'cash',
+            transaction_id VARCHAR(255) NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
@@ -398,6 +417,8 @@ final class StoreController extends Controller
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $this->ensureColumn($pdo, 'store_items', 'branch', 'ALTER TABLE store_items ADD COLUMN branch VARCHAR(100) NULL AFTER stock');
+        $this->ensureColumn($pdo, 'store_sales', 'payment_method', "ALTER TABLE store_sales ADD COLUMN payment_method VARCHAR(40) NOT NULL DEFAULT 'cash' AFTER total_amount");
+        $this->ensureColumn($pdo, 'store_sales', 'transaction_id', 'ALTER TABLE store_sales ADD COLUMN transaction_id VARCHAR(255) NULL AFTER payment_method');
     }
 
     private function ensureColumn(PDO $pdo, string $table, string $column, string $sql): void

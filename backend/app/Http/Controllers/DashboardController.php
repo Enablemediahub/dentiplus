@@ -352,7 +352,11 @@ final class DashboardController extends Controller
                 COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN amount ELSE 0 END), 0) AS cash_total,
                 COALESCE(SUM(CASE WHEN payment_method = 'mobile_money' THEN amount ELSE 0 END), 0) AS momo_total,
                 COALESCE(SUM(CASE WHEN payment_method IN ('card', 'paystack') THEN amount ELSE 0 END), 0) AS paystack_total,
-                COALESCE(SUM(CASE WHEN payment_method = 'bank' THEN amount ELSE 0 END), 0) AS bank_total
+                COALESCE(SUM(CASE WHEN payment_method = 'bank' THEN amount ELSE 0 END), 0) AS bank_total,
+                COALESCE(SUM(CASE WHEN payment_method = 'bank_transfer' THEN amount ELSE 0 END), 0) AS bank_transfer_total,
+                COALESCE(SUM(CASE WHEN payment_method = 'pos_momo' THEN amount ELSE 0 END), 0) AS pos_momo_total,
+                COALESCE(SUM(CASE WHEN payment_method = 'pos_card' THEN amount ELSE 0 END), 0) AS pos_card_total,
+                COALESCE(SUM(CASE WHEN payment_method = 'check' THEN amount ELSE 0 END), 0) AS check_total
             FROM payments
             WHERE DATE(payment_date) = CURDATE()
               AND payment_method <> 'insurance'";
@@ -368,7 +372,11 @@ final class DashboardController extends Controller
                     COALESCE(SUM(CASE WHEN p.payment_method = 'cash' THEN p.amount ELSE 0 END), 0) AS cash_total,
                     COALESCE(SUM(CASE WHEN p.payment_method = 'mobile_money' THEN p.amount ELSE 0 END), 0) AS momo_total,
                     COALESCE(SUM(CASE WHEN p.payment_method IN ('card', 'paystack') THEN p.amount ELSE 0 END), 0) AS paystack_total,
-                    COALESCE(SUM(CASE WHEN p.payment_method = 'bank' THEN p.amount ELSE 0 END), 0) AS bank_total
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'bank' THEN p.amount ELSE 0 END), 0) AS bank_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'bank_transfer' THEN p.amount ELSE 0 END), 0) AS bank_transfer_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'pos_momo' THEN p.amount ELSE 0 END), 0) AS pos_momo_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'pos_card' THEN p.amount ELSE 0 END), 0) AS pos_card_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'check' THEN p.amount ELSE 0 END), 0) AS check_total
                  FROM payments p
                  INNER JOIN staff_branches sb ON sb.staff_id = p.receptionist_id
                  WHERE p.receptionist_id = :staff_id
@@ -398,7 +406,11 @@ final class DashboardController extends Controller
                     COALESCE(SUM(CASE WHEN p.payment_method = 'cash' THEN p.amount ELSE 0 END), 0) AS cash_total,
                     COALESCE(SUM(CASE WHEN p.payment_method = 'mobile_money' THEN p.amount ELSE 0 END), 0) AS momo_total,
                     COALESCE(SUM(CASE WHEN p.payment_method IN ('card', 'paystack') THEN p.amount ELSE 0 END), 0) AS paystack_total,
-                    COALESCE(SUM(CASE WHEN p.payment_method = 'bank' THEN p.amount ELSE 0 END), 0) AS bank_total
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'bank' THEN p.amount ELSE 0 END), 0) AS bank_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'bank_transfer' THEN p.amount ELSE 0 END), 0) AS bank_transfer_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'pos_momo' THEN p.amount ELSE 0 END), 0) AS pos_momo_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'pos_card' THEN p.amount ELSE 0 END), 0) AS pos_card_total,
+                    COALESCE(SUM(CASE WHEN p.payment_method = 'check' THEN p.amount ELSE 0 END), 0) AS check_total
                  FROM payments p
                  LEFT JOIN billing_records br ON br.id = p.billing_id
                  LEFT JOIN staff_branches sb ON sb.staff_id = br.dentist_id
@@ -430,15 +442,23 @@ final class DashboardController extends Controller
         $mobileMoney = (float) ($row['momo_total'] ?? 0);
         $paystack = (float) ($row['paystack_total'] ?? 0);
         $bank = (float) ($row['bank_total'] ?? 0);
+        $bankTransfer = (float) ($row['bank_transfer_total'] ?? 0);
+        $posMomo = (float) ($row['pos_momo_total'] ?? 0);
+        $posCard = (float) ($row['pos_card_total'] ?? 0);
+        $check = (float) ($row['check_total'] ?? 0);
         $storeSales = (float) ($storeRow ? array_values($storeRow)[0] : 0);
 
         return [
-            'sales_total' => $cash + $mobileMoney + $paystack + $bank + $storeSales,
+            'sales_total' => $cash + $mobileMoney + $paystack + $bank + $bankTransfer + $posMomo + $posCard + $check + $storeSales,
             'payment_breakdown' => [
                 'cash' => $cash,
                 'mobile_money' => $mobileMoney,
                 'paystack' => $paystack,
                 'bank' => $bank,
+                'bank_transfer' => $bankTransfer,
+                'pos_momo' => $posMomo,
+                'pos_card' => $posCard,
+                'check' => $check,
                 'store_sales' => $storeSales,
             ],
         ];

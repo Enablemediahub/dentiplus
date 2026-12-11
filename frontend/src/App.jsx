@@ -2125,7 +2125,7 @@ function AppWorkspace({
         <FooterBar clinicName={branding?.clinicName} />
       </div>
     </main>
-    <EndOfDayReportPreview onClose={() => setDailyReportPreview(null)} report={dailyReportPreview} />
+    <EndOfDayReportPreview isAdmin={role === 'admin'} onClose={() => setDailyReportPreview(null)} report={dailyReportPreview} />
     </>
   );
 }

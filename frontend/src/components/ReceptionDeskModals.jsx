@@ -320,8 +320,8 @@ export function WalkinRegistrationModal({
     registrationHint = `Required: ${missingPatientFields.join(', ')}. Visit reason and history/referral details are optional.`;
   } else if (!paymentReady && payment.payment_method === 'insurance') {
     registrationHint = 'Complete the insurance type, covered amount, membership number, and expiry date. The covered amount must not exceed the total due.';
-  } else if (!paymentReady && ['mobile_money', 'card'].includes(payment.payment_method) && !payment.transaction_id.trim()) {
-    registrationHint = 'Enter a payment amount and the required transaction ID.';
+  } else if (!paymentReady && ['mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'].includes(payment.payment_method) && !payment.transaction_id.trim()) {
+    registrationHint = 'Enter a payment amount and the required transaction or payment reference.';
   } else if (!paymentReady) {
     registrationHint = 'Enter a valid payment amount and choose a payment method to enable registration.';
   }

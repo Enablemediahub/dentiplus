@@ -1259,9 +1259,19 @@ button {
 
 .daily-report-summary {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
   margin: 20px 0 26px;
+}
+
+.daily-report-share-feedback {
+  margin: -12px 0 20px;
+  padding: 10px 12px;
+  border: 1px solid #b8d8cc;
+  border-radius: 9px;
+  background: #eff9f4;
+  color: #245e45;
+  font-size: 12px;
 }
 
 .daily-report-summary article {

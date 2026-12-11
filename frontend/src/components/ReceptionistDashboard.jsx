@@ -84,6 +84,10 @@ export function ReceptionistDashboard({
     { label: 'Cash', value: formatCurrency(Number(paymentBreakdown.cash ?? 0)), note: 'Front-desk collections today' },
     { label: 'Mobile Money', value: formatCurrency(Number(paymentBreakdown.mobile_money ?? 0)), note: 'Fast checkout lane' },
     { label: 'Card / Paystack', value: formatCurrency(Number(paymentBreakdown.paystack ?? 0)), note: 'Digital authorisations' },
+    { label: 'POS MoMo', value: formatCurrency(Number(paymentBreakdown.pos_momo ?? 0)), note: 'Point-of-sale Mobile Money' },
+    { label: 'POS Card', value: formatCurrency(Number(paymentBreakdown.pos_card ?? 0)), note: 'Point-of-sale card terminal' },
+    { label: 'Check', value: formatCurrency(Number(paymentBreakdown.check ?? 0)), note: 'Payments recorded by cheque' },
+    { label: 'Bank Transfer', value: formatCurrency(Number(paymentBreakdown.bank_transfer ?? 0)), note: 'Bank payments and transfers' },
     { label: 'eDental Store', value: formatCurrency(Number(paymentBreakdown.store_sales ?? 0)), note: 'Over-the-counter store turnover' },
     { label: 'Insurance', value: formatCurrency(Number(paymentBreakdown.insurance ?? 0)), note: 'Claims and cover notes' },
   ];

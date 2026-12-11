@@ -110,11 +110,11 @@ export function isWalkinPaymentReady(fees, payment) {
     return false;
   }
 
-  if (!['cash', 'mobile_money', 'card', 'insurance'].includes(payment.payment_method)) {
+  if (!['cash', 'mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer', 'insurance'].includes(payment.payment_method)) {
     return false;
   }
 
-  if (['mobile_money', 'card'].includes(payment.payment_method)) {
+  if (['mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'].includes(payment.payment_method)) {
     return String(payment.transaction_id ?? '').trim() !== '';
   }
 

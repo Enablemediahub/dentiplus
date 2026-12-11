@@ -1,48 +1,6 @@
-9:25:03 PM [vite] Internal server error: Transform failed with 1 error:
-/Users/mindsurgeon/Herd/dentiplus/frontend/src/App.jsx:1288:2: ERROR: "onRefreshProcedureCharges" cannot be bound multiple times in the same parameter list
-  Plugin: vite:esbuild
-  File: /Users/mindsurgeon/Herd/dentiplus/frontend/src/App.jsx:1288:2
-  
-  "onRefreshProcedureCharges" cannot be bound multiple times in the same parameter list
-  1286|    onCreatePrescription,
-  1287|    onUpdatePrescription,
-  1288|    onRefreshProcedureCharges,
-     |    ^
-  1289|    onCreateBranch,
-  1290|    branding,
-  
-      at failureErrorWithLog (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:1472:15)
-      at /Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:755:50
-      at responseCallbacks.<computed> (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:622:9)
-      at handleIncomingPacket (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:677:12)
-      at Socket.readFromStdout (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:600:7)
-      at Socket.emit (node:events:514:20)
-      at addChunk (node:internal/streams/readable:605:12)
-      at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
-      at Readable.push (node:internal/streams/readable:436:5)
-      at Pipe.onStreamRead (node:internal/stream_base_commons:194:23)
-9:25:03 PM [vite] Pre-transform error: Transform failed with 1 error:
-/Users/mindsurgeon/Herd/dentiplus/frontend/src/App.jsx:1288:2: ERROR: "onRefreshProcedureCharges" cannot be bound multiple times in the same parameter list
-9:25:03 PM [vite] Internal server error: Transform failed with 1 error:
-/Users/mindsurgeon/Herd/dentiplus/frontend/src/App.jsx:1288:2: ERROR: "onRefreshProcedureCharges" cannot be bound multiple times in the same parameter list
-  Plugin: vite:esbuild
-  File: /Users/mindsurgeon/Herd/dentiplus/frontend/src/App.jsx:1288:2
-  
-  "onRefreshProcedureCharges" cannot be bound multiple times in the same parameter list
-  1286|    onCreatePrescription,
-  1287|    onUpdatePrescription,
-  1288|    onRefreshProcedureCharges,
-     |    ^
-  1289|    onCreateBranch,
-  1290|    branding,
-  
-      at failureErrorWithLog (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:1472:15)
-      at /Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:755:50
-      at responseCallbacks.<computed> (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:622:9)
-      at handleIncomingPacket (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:677:12)
-      at Socket.readFromStdout (/Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/esbuild/lib/main.js:600:7)
-      at Socket.emit (node:events:514:20)
-      at addChunk (node:internal/streams/readable:605:12)
-      at readableAddChunkPushByteMode (node:internal/streams/readable:556:3)
-      at Readable.push (node:internal/streams/readable:436:5)
-      at Pipe.onStreamRead (node:internal/stream_base_commons:194:23)
+error when starting dev server:
+Error: Port 5176 is already in use
+    at Server.onError (file:///Users/mindsurgeon/Herd/dentiplus/frontend/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:45596:18)
+    at Server.emit (node:events:514:20)
+    at emitErrorNT (node:net:2478:8)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21)

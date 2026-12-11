@@ -126,12 +126,12 @@ final class WalkinBilling
         $transactionId = trim((string) ($payload['transaction_id'] ?? ''));
         $insurancePayment = null;
         if ($amount > 0) {
-            if (!in_array($method, ['cash', 'mobile_money', 'card', 'insurance'], true)) {
+            if (!in_array($method, ['cash', 'mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer', 'insurance'], true)) {
                 throw new InvalidArgumentException('Choose a valid payment method.');
             }
 
-            if (in_array($method, ['mobile_money', 'card'], true) && $transactionId === '') {
-                throw new InvalidArgumentException('Transaction ID is required for Mobile Money and Card payments.');
+            if (in_array($method, ['mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'], true) && $transactionId === '') {
+                throw new InvalidArgumentException('A transaction or payment reference is required for this payment method.');
             }
 
             if ($method === 'insurance') {

@@ -62,7 +62,7 @@ final class BillingController extends Controller
             Response::json(['message' => 'Select a patient before creating a frontdesk bill.'], 422);
         }
 
-        if (!in_array($feePaymentMethod, ['cash', 'mobile_money', 'card', 'insurance'], true)) {
+        if (!in_array($feePaymentMethod, ['cash', 'mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer', 'insurance'], true)) {
             Response::json(['message' => 'Choose a valid payment method to calculate the fee.'], 422);
         }
 
@@ -298,12 +298,12 @@ final class BillingController extends Controller
                 continue;
             }
 
-            if (!in_array($method, ['cash', 'mobile_money', 'card', 'insurance'], true)) {
+            if (!in_array($method, ['cash', 'mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer', 'insurance'], true)) {
                 Response::json(['message' => 'One of the payment methods is invalid.'], 422);
             }
 
-            if (in_array($method, ['mobile_money', 'card'], true) && $transactionId === '') {
-                Response::json(['message' => 'Transaction ID is required for Mobile Money and Card payments.'], 422);
+            if (in_array($method, ['mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'], true) && $transactionId === '') {
+                Response::json(['message' => 'A transaction or payment reference is required for this payment method.'], 422);
             }
 
             if ($method === 'insurance') {
@@ -685,7 +685,8 @@ final class BillingController extends Controller
         $statement = $pdo->prepare($sql);
         $statement->execute($params);
 
-        return array_map(fn (array $row): array => $this->mapBillingRow($pdo, $row), $statement->fetchAll(PDO::FETCH_ASSOC));
+        $items = array_map(fn (array $row): array => $this->mapBillingRow($pdo, $row), $statement->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_filter($items, static fn (array $item): bool => ($item['billType'] ?? '') !== 'frontdesk_fees'));
     }
 
     private function paymentHistory(PDO $pdo, string $role, int $staffId, string $branch): array

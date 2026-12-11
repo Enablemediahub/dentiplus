@@ -319,6 +319,7 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients, pricing, i
   const [selectedPatientId, setSelectedPatientId] = React.useState('');
   const [feePaymentMethod, setFeePaymentMethod] = React.useState('cash');
   const [feeInsuranceType, setFeeInsuranceType] = React.useState('');
+  const [transactionId, setTransactionId] = React.useState('');
   const [registrationFee, setRegistrationFee] = React.useState('0');
   const [consultationFee, setConsultationFee] = React.useState('0');
   const [notes, setNotes] = React.useState('');
@@ -334,6 +335,7 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients, pricing, i
     setSelectedPatientId('');
     setFeePaymentMethod('cash');
     setFeeInsuranceType('');
+    setTransactionId('');
     setRegistrationFee('0');
     setConsultationFee('0');
     setNotes('');
@@ -398,7 +400,7 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients, pricing, i
         pricing_insurance_type: feePaymentMethod === 'insurance' ? feeInsuranceType : '',
         notes,
       });
-      onClose(response?.bill ?? null, response?.message ?? 'Frontdesk bill created successfully.');
+      onClose(response?.bill ? { ...response.bill, initialTransactionId: transactionId } : null, response?.message ?? 'Frontdesk bill created successfully.');
     } catch (error) {
       setFeedback(error.message);
     } finally {
@@ -467,12 +469,17 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients, pricing, i
                   onChange={(event) => {
                     setFeePaymentMethod(event.target.value);
                     setFeeInsuranceType('');
+                    setTransactionId('');
                   }}
                   value={feePaymentMethod}
                 >
                   <option value="cash">Cash</option>
                   <option value="mobile_money">Mobile Money</option>
                   <option value="card">Card</option>
+                  <option value="pos_momo">POS MoMo</option>
+                  <option value="pos_card">POS Card</option>
+                  <option value="check">Check</option>
+                  <option value="bank_transfer">Bank Transfer</option>
                   <option value="insurance">Insurance</option>
                 </select>
               </label>
@@ -489,6 +496,12 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients, pricing, i
                       <option key={name} value={name}>{name}</option>
                     ))}
                   </select>
+                </label>
+              ) : null}
+              {feePaymentMethod !== 'cash' && feePaymentMethod !== 'insurance' ? (
+                <label className="field-block field-block--wide">
+                  <span>{{ mobile_money: 'Mobile Money transaction ID', card: 'Card transaction ID', pos_momo: 'POS MoMo ID / reference', pos_card: 'POS Card ID / reference', check: 'Check number', bank_transfer: 'Bank transfer reference' }[feePaymentMethod] ?? 'Transaction ID / reference'}</span>
+                  <input onChange={(event) => setTransactionId(event.target.value)} placeholder="Enter the payment transaction reference" required value={transactionId} />
                 </label>
               ) : null}
               <label className="field-block">
@@ -523,7 +536,7 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients, pricing, i
           <div className="workspace-card__actions">
             <button
               className="primary-button"
-              disabled={saving || !selectedPatientId || (feePaymentMethod === 'insurance' && !feeInsuranceType)}
+              disabled={saving || !selectedPatientId || (feePaymentMethod === 'insurance' && !feeInsuranceType) || (feePaymentMethod !== 'cash' && feePaymentMethod !== 'insurance' && !transactionId.trim())}
               type="submit"
             >
               <PortalIcon className="workspace-submit-icon" name="receipt" />
@@ -775,7 +788,7 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
     setPayments([{
       method: feePaymentMethod || 'cash',
       amount: '',
-      transaction_id: '',
+      transaction_id: bill.initialTransactionId ?? '',
     }]);
     setInsurance({
       insurance_type: configuredInsuranceType,
@@ -844,7 +857,8 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
   }
   const totalEntered = payments.reduce((sum, entry) => sum + getEffectivePaymentAmount(entry), 0);
   const requiresReference = payments.some((entry) => (
-    ['mobile_money', 'card'].includes(entry.method) && String(entry.transaction_id ?? '').trim() === ''
+    ['mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'].includes(entry.method)
+    && String(entry.transaction_id ?? '').trim() === ''
   ));
   const remainingBalance = Math.max(0, billBalance - totalEntered);
   const enteredTotalLabel = formatCurrency(totalEntered);
@@ -876,7 +890,7 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
     }
 
     if (requiresReference) {
-      setFeedback('Transaction ID is required for Mobile Money and Card payments.');
+      setFeedback('A transaction or payment reference is required for the selected payment method.');
       return;
     }
 
@@ -1025,6 +1039,10 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
                     <option disabled={feePaymentMethod === 'insurance'} value="cash">Cash</option>
                     <option disabled={feePaymentMethod === 'insurance'} value="mobile_money">Mobile Money</option>
                     <option disabled={feePaymentMethod === 'insurance'} value="card">Card / Paystack</option>
+                    <option disabled={feePaymentMethod === 'insurance'} value="pos_momo">POS MoMo</option>
+                    <option disabled={feePaymentMethod === 'insurance'} value="pos_card">POS Card</option>
+                    <option disabled={feePaymentMethod === 'insurance'} value="check">Check</option>
+                    <option disabled={feePaymentMethod === 'insurance'} value="bank_transfer">Bank Transfer</option>
                     <option
                       disabled={(feePaymentMethod !== '' && feePaymentMethod !== 'insurance') || (insuranceLineCount > 0 && entry.method !== 'insurance')}
                       value="insurance"
@@ -1049,8 +1067,8 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
                 </label>
 
                 <label className="field-block field-block--wide">
-                  <span>Transaction ID</span>
-                  <input onChange={(event) => updatePayment(index, 'transaction_id', event.target.value)} placeholder="Required for Mobile Money or Card" type="text" value={entry.transaction_id} />
+                  <span>{({ mobile_money: 'Mobile Money transaction ID', card: 'Card transaction ID', pos_momo: 'POS MoMo reference', pos_card: 'POS Card reference', check: 'Cheque number', bank_transfer: 'Bank transfer reference' })[entry.method] ?? 'Transaction or payment reference'}</span>
+                  <input onChange={(event) => updatePayment(index, 'transaction_id', event.target.value)} placeholder="Required for this payment method" required={['mobile_money', 'card', 'pos_momo', 'pos_card', 'check', 'bank_transfer'].includes(entry.method)} type="text" value={entry.transaction_id} />
                 </label>
               </div>
 
@@ -1195,6 +1213,9 @@ export function ReceptionPaymentsPage({
       || (methodFilter === 'cash' && normalizedMethod.includes('cash'))
       || (methodFilter === 'mobile_money' && normalizedMethod.includes('mobile money'))
       || (methodFilter === 'paystack' && (normalizedMethod.includes('card') || normalizedMethod.includes('paystack')))
+      || (methodFilter === 'pos_momo' && normalizedMethod.includes('pos momo'))
+      || (methodFilter === 'pos_card' && normalizedMethod.includes('pos card'))
+      || (methodFilter === 'check' && (normalizedMethod.includes('check') || normalizedMethod.includes('cheque')))
       || (methodFilter === 'bank' && normalizedMethod.includes('bank'))
       || (methodFilter === 'insurance' && normalizedMethod.includes('insurance'));
 
@@ -1501,7 +1522,10 @@ export function ReceptionPaymentsPage({
               <option value="cash">Cash</option>
               <option value="mobile_money">Mobile Money</option>
               <option value="paystack">Card / Paystack</option>
-              <option value="bank">Bank</option>
+              <option value="pos_momo">POS MoMo</option>
+              <option value="pos_card">POS Card</option>
+              <option value="check">Check</option>
+              <option value="bank">Bank Transfer</option>
               <option value="insurance">Insurance</option>
             </select>
           </label>
@@ -1655,8 +1679,9 @@ export function ReceptionPaymentsPage({
                       </button>
                       <button
                         className="ghost-button secondary-action--compact workspace-inline-action destructive-button"
-                        disabled={deletingBillingId === item.billingId}
+                        disabled={item.billType === 'procedure_charge' || deletingBillingId === item.billingId}
                         onClick={() => handleDeleteBill(item)}
+                        title={item.billType === 'procedure_charge' ? 'Procedure charge bills cannot be deleted from Open bills.' : undefined}
                         type="button"
                       >
                         <span>{deletingBillingId === item.billingId ? 'Deleting...' : 'Delete bill'}</span>

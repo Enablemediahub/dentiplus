@@ -211,6 +211,10 @@ function SaleModal({ feedback, form, inventory, isOpen, onAddLine, onChange, onC
               );
             })}
           </div>
+          <div className="form-grid">
+            <label className="field-block"><span>Payment method</span><select name="payment_method" onChange={onChange} value={form.payment_method}><option value="cash">Cash</option><option value="mobile_money">Mobile Money</option><option value="card">Card</option><option value="pos_momo">POS MoMo</option><option value="pos_card">POS Card</option><option value="check">Check</option><option value="bank_transfer">Bank Transfer</option></select></label>
+            {form.payment_method !== 'cash' ? <label className="field-block"><span>Transaction / payment reference</span><input name="transaction_id" onChange={onChange} required value={form.transaction_id} /></label> : null}
+          </div>
           {feedback ? <p className="form-error">{feedback}</p> : null}
           <div className="workspace-card__actions workspace-card__actions--between">
             <button className="ghost-button workspace-inline-action" onClick={onAddLine} type="button">
@@ -288,7 +292,7 @@ export function ReceptionStorePage({ data, onCreateStoreItem, onDeleteStoreItem,
   const [receiptModalOpen, setReceiptModalOpen] = React.useState(false);
   const [activeReceipt, setActiveReceipt] = React.useState(null);
   const [itemForm, setItemForm] = React.useState(null);
-  const [saleForm, setSaleForm] = React.useState({ items: [{ item_id: '', quantity: 1 }] });
+  const [saleForm, setSaleForm] = React.useState({ items: [{ item_id: '', quantity: 1 }], payment_method: 'cash', transaction_id: '' });
   const [feedback, setFeedback] = React.useState('');
   const [saleFeedback, setSaleFeedback] = React.useState('');
   const [saving, setSaving] = React.useState(false);
@@ -390,6 +394,11 @@ export function ReceptionStorePage({ data, onCreateStoreItem, onDeleteStoreItem,
     }));
   }
 
+  function handleSaleChange(event) {
+    const { name, value } = event.target;
+    setSaleForm((current) => ({ ...current, [name]: value, ...(name === 'payment_method' && value === 'cash' ? { transaction_id: '' } : {}) }));
+  }
+
   async function submitItem(event) {
     event.preventDefault();
     if (!itemForm) {
@@ -419,6 +428,8 @@ export function ReceptionStorePage({ data, onCreateStoreItem, onDeleteStoreItem,
     setSaleFeedback('');
     try {
       const response = await onProcessStoreSale({
+        payment_method: saleForm.payment_method,
+        transaction_id: saleForm.transaction_id,
         items: saleForm.items.map((line) => ({
           item_id: Number(line.item_id),
           quantity: Number(line.quantity),
@@ -427,7 +438,7 @@ export function ReceptionStorePage({ data, onCreateStoreItem, onDeleteStoreItem,
       setSaleModalOpen(false);
       setActiveReceipt(response?.receipt ?? null);
       setReceiptModalOpen(Boolean(response?.receipt));
-      setSaleForm({ items: [{ item_id: '', quantity: 1 }] });
+      setSaleForm({ items: [{ item_id: '', quantity: 1 }], payment_method: 'cash', transaction_id: '' });
     } catch (error) {
       setSaleFeedback(error.message);
     } finally {
@@ -674,10 +685,10 @@ export function ReceptionStorePage({ data, onCreateStoreItem, onDeleteStoreItem,
         inventory={inventory}
         isOpen={saleModalOpen}
         onAddLine={() => setSaleForm((current) => ({ ...current, items: [...current.items, { item_id: '', quantity: 1 }] }))}
-        onChange={() => {}}
+        onChange={handleSaleChange}
         onClose={() => {
           setSaleModalOpen(false);
-          setSaleForm({ items: [{ item_id: '', quantity: 1 }] });
+          setSaleForm({ items: [{ item_id: '', quantity: 1 }], payment_method: 'cash', transaction_id: '' });
           setSaleFeedback('');
         }}
         onLineChange={handleSaleLineChange}
