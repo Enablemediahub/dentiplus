@@ -28,6 +28,13 @@ final class Env
             $name = trim($name);
             $value = trim($value);
 
+            $environmentValue = getenv($name);
+            if ($environmentValue !== false) {
+                $_ENV[$name] = $environmentValue;
+                $_SERVER[$name] = $environmentValue;
+                continue;
+            }
+
             $_ENV[$name] = $value;
             $_SERVER[$name] = $value;
         }

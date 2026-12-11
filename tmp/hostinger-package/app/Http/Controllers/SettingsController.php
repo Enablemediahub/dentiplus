@@ -6,7 +6,9 @@ namespace App\Http\Controllers;
 
 use App\Support\Database;
 use App\Support\Env;
+use App\Support\Request;
 use App\Support\Response;
+use App\Support\WalkinBilling;
 use PDO;
 use Throwable;
 
@@ -22,6 +24,58 @@ final class SettingsController extends Controller
         Response::json([
             'branding' => $this->brandingPayload($settings),
             'branches' => $this->branchesPayload($pdo),
+            'pricing' => WalkinBilling::pricing($pdo),
+        ]);
+    }
+
+    public function pricing(): void
+    {
+        $pdo = Database::connection();
+        Response::json(['pricing' => WalkinBilling::pricing($pdo)]);
+    }
+
+    public function storePricing(): void
+    {
+        $user = $this->authUser();
+        if ($this->normalizedRole($user) !== 'admin') {
+            Response::json(['message' => 'Only admin users can update fee pricing.'], 403);
+        }
+
+        $payload = Request::json();
+        $keys = [
+            'registrationFee' => 'registration_fee',
+            'consultationFee' => 'consultation_fee',
+            'insuranceRegistrationFee' => 'insurance_registration_fee',
+            'insuranceConsultationFee' => 'insurance_consultation_fee',
+            'gabRegistrationFee' => 'gab_registration_fee',
+            'gabConsultationFee' => 'gab_consultation_fee',
+        ];
+        $values = [];
+        foreach ($keys as $key => $column) {
+            $value = $payload[$key] ?? null;
+            if (!is_numeric($value) || !is_finite((float) $value) || (float) $value < 0) {
+                Response::json(['message' => 'All fee values must be valid amounts of zero or more.'], 422);
+            }
+            $values[$column] = round((float) $value, 2);
+        }
+
+        $pdo = Database::connection();
+        WalkinBilling::pricing($pdo);
+        $statement = $pdo->prepare(
+            'UPDATE clinic_pricing
+             SET registration_fee = :registration_fee,
+                 consultation_fee = :consultation_fee,
+                 insurance_registration_fee = :insurance_registration_fee,
+                 insurance_consultation_fee = :insurance_consultation_fee,
+                 gab_registration_fee = :gab_registration_fee,
+                 gab_consultation_fee = :gab_consultation_fee
+             WHERE id = 1'
+        );
+        $statement->execute($values);
+
+        Response::json([
+            'message' => 'Fee pricing updated successfully.',
+            'pricing' => WalkinBilling::pricing($pdo),
         ]);
     }
 

@@ -12,6 +12,7 @@ use App\Http\Controllers\CustomerServiceController;
 use App\Http\Controllers\DatabaseAdminController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpensesController;
+use App\Http\Controllers\EndOfDayReportController;
 use App\Http\Controllers\InsuranceController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\PatientController;
@@ -24,6 +25,7 @@ return [
     'GET' => [
         '/api/v1/auth/session' => [AuthController::class, 'session'],
         '/api/v1/dashboard' => [DashboardController::class, 'index'],
+        '/api/v1/dashboard/end-of-day-report' => [EndOfDayReportController::class, 'index'],
         '/api/v1/appointments' => [AppointmentController::class, 'index'],
         '/api/v1/activity-log' => [ActivityLogController::class, 'index'],
         '/api/v1/patients' => [PatientController::class, 'index'],
@@ -39,6 +41,7 @@ return [
         '/api/v1/messages' => [MessageController::class, 'index'],
         '/api/v1/staff' => [StaffController::class, 'index'],
         '/api/v1/settings' => [SettingsController::class, 'index'],
+        '/api/v1/settings/pricing' => [SettingsController::class, 'pricing'],
         '/api/v1/store' => [StoreController::class, 'index'],
         '/api/v1/database-admin/meta' => [DatabaseAdminController::class, 'meta'],
         '/api/v1/database-admin/table' => [DatabaseAdminController::class, 'table'],
@@ -83,6 +86,7 @@ return [
         '/api/v1/procedure-charges/catalog/update' => [ProcedureChargeController::class, 'updateProcedure'],
         '/api/v1/procedure-charges/catalog/delete' => [ProcedureChargeController::class, 'deleteProcedure'],
         '/api/v1/settings' => [SettingsController::class, 'store'],
+        '/api/v1/settings/pricing' => [SettingsController::class, 'storePricing'],
         '/api/v1/settings/branches' => [SettingsController::class, 'storeBranch'],
         '/api/v1/staff' => [StaffController::class, 'store'],
         '/api/v1/staff/update' => [StaffController::class, 'update'],

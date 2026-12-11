@@ -39,6 +39,7 @@ import { AdminStoreMonitorPage } from './components/AdminStoreMonitorPage';
 import { AdminProcedureChargesPage } from './components/AdminProcedureChargesPage';
 import { AdminDeletionAuditPage } from './components/AdminDeletionAuditPage';
 import { PatientAssignmentReportsPage } from './components/PatientAssignmentReportsPage';
+import { EndOfDayReportPreview } from './components/EndOfDayReportPreview';
 
 const THEME_KEY = 'edental-theme';
 const ADMIN_BRANCH_FILTER_KEY = 'dentiplus-admin-dashboard-branch';
@@ -119,6 +120,7 @@ function useDentiplusPortal() {
         portalData: {
           session,
           settings,
+          pricing: settings?.pricing ?? null,
           dashboard,
           appointments,
           patients,
@@ -138,7 +140,7 @@ function useDentiplusPortal() {
     }
 
     if (role === 'receptionist') {
-      const [dashboard, appointments, patients, billing, messages, customerService, expenses, insurance, store, assignments] = await Promise.all([
+      const [dashboard, appointments, patients, billing, messages, customerService, expenses, insurance, store, assignments, pricing] = await Promise.all([
         api.dashboard(activeToken),
         api.appointments(activeToken),
         api.patients(activeToken),
@@ -149,6 +151,7 @@ function useDentiplusPortal() {
         api.insurance(activeToken),
         api.store(activeToken),
         api.assignments(activeToken),
+        api.pricing(activeToken),
       ]);
 
       return {
@@ -157,6 +160,7 @@ function useDentiplusPortal() {
         portalData: {
           session,
           settings: null,
+          pricing: pricing?.pricing ?? null,
           dashboard,
           appointments,
           patients,
@@ -520,6 +524,28 @@ function useDentiplusPortal() {
     } finally {
       setSettingsSaving(false);
     }
+  }
+
+  async function handleSavePricing(values) {
+    if (!token) {
+      throw new Error('Sign in again before updating fee pricing.');
+    }
+
+    const response = await api.updatePricing(token, values);
+    setPortalData((current) => (
+      current
+        ? {
+            ...current,
+            pricing: response?.pricing ?? current.pricing,
+            settings: {
+              ...(current.settings ?? {}),
+              pricing: response?.pricing ?? current.settings?.pricing,
+            },
+          }
+        : current
+    ));
+
+    return response?.pricing;
   }
 
   async function handleCreateBranch(values) {
@@ -1094,6 +1120,13 @@ function useDentiplusPortal() {
     return response;
   }
 
+  async function handleLoadEndOfDayReport(date, receptionistId = '') {
+    if (!token) {
+      throw new Error('Sign in again before opening the daily report.');
+    }
+    return api.endOfDayReport(token, date, receptionistId);
+  }
+
   async function handleCreateStaff(values) {
     if (!token) {
       throw new Error('Sign in again before creating a staff account.');
@@ -1214,6 +1247,7 @@ function useDentiplusPortal() {
     handleLogout,
     handleCreateAppointment,
     handleRegisterPatient,
+    handleSavePricing,
     handleAssignPatient,
     handleCompleteAssignment,
     handleCancelAssignment,
@@ -1263,6 +1297,7 @@ function useDentiplusPortal() {
     handleUpdateStoreItem,
     handleDeleteStoreItem,
     handleProcessStoreSale,
+    handleLoadEndOfDayReport,
     handleSaveSettings,
     handleCreateBranch,
   };
@@ -1331,6 +1366,7 @@ function AppWorkspace({
   onCreateBranch,
   branding,
   onSaveSettings,
+  onSavePricing,
   settingsSaving,
   theme,
   setTheme,
@@ -1338,7 +1374,9 @@ function AppWorkspace({
   onChangeAdminDashboardBranch,
   assignmentsData,
   procedureChargesData,
+  onLoadDailyReport,
 }) {
+  const [dailyReportPreview, setDailyReportPreview] = useState(null);
   const role = normalizeRole(
     portalData?.session?.user?.staff_role ?? portalData?.session?.user?.role,
   );
@@ -1354,6 +1392,14 @@ function AppWorkspace({
     .flatMap((section) => section.items ?? [])
     .find((item) => item.id === currentView);
   const currentPageLabel = currentPage?.navLabel ?? currentPage?.label ?? 'Dashboard';
+  const dailyReportReceptionists = (portalData?.staffDirectory?.items ?? [])
+    .filter((person) => String(person.role ?? '').trim().toLowerCase() === 'receptionist')
+    .map((person) => ({ id: person.id, name: person.name }));
+
+  async function openDailyReportPreview(date, receptionistId) {
+    const report = await onLoadDailyReport(date, receptionistId);
+    setDailyReportPreview(report);
+  }
 
   useEffect(() => {
     const clinicName = branding?.clinicName || 'Dentiplus';
@@ -1497,6 +1543,7 @@ function AppWorkspace({
         billing={portalData?.billing}
         dashboard={portalData?.dashboard}
         insurance={portalData?.insurance}
+        pricing={portalData?.pricing ?? portalData?.settings?.pricing}
         onCreateFrontdeskBill={onCreateFrontdeskBill}
         onCreateBillingPayment={onCreateBillingPayment}
         onDeleteBilling={onDeleteBilling}
@@ -1508,6 +1555,7 @@ function AppWorkspace({
       <ReceptionPaymentsPage
         billing={portalData?.billing}
         insurance={portalData?.insurance}
+        pricing={portalData?.pricing ?? portalData?.settings?.pricing}
         onCreateFrontdeskBill={onCreateFrontdeskBill}
         onCreateBillingPayment={onCreateBillingPayment}
         onDeleteBilling={onDeleteBilling}
@@ -1564,6 +1612,7 @@ function AppWorkspace({
           appointments={portalData?.appointments}
           assignments={assignmentsData}
           insurance={portalData?.insurance}
+          pricing={portalData?.pricing ?? portalData?.settings?.pricing}
           onAssignPatient={onAssignPatient}
           onCreateAppointment={onCreateAppointment}
           onRegisterPatient={(values) => submitAndPrintReceipt(onRegisterPatient, values)}
@@ -2004,6 +2053,8 @@ function AppWorkspace({
         branding={branding}
         onCreateBranch={onCreateBranch}
         onSave={onSaveSettings}
+        onSavePricing={onSavePricing}
+        pricing={portalData?.settings?.pricing ?? portalData?.pricing}
         saving={settingsSaving}
       />
     ) : (
@@ -2034,6 +2085,7 @@ function AppWorkspace({
   const isDatabaseFullscreen = currentView === 'database';
 
   return (
+    <>
     <main className={`portal-shell ${isDatabaseFullscreen ? 'portal-shell--fullpage' : ''}`}>
       {isDatabaseFullscreen ? null : (
         <Sidebar
@@ -2058,6 +2110,9 @@ function AppWorkspace({
           branchOptions={role === 'admin' ? (portalData?.dashboard?.availableBranches ?? []) : []}
           currentPageLabel={currentPageLabel}
           hero={hero}
+          dailyReportRole={role}
+          dailyReportReceptionists={dailyReportReceptionists}
+          onPreviewDailyReport={currentView === 'dashboard' && ['receptionist', 'admin'].includes(role) ? openDailyReportPreview : null}
           onToggleSidebar={() => setMobileOpen(true)}
           onSelectBranch={role === 'admin' ? onChangeAdminDashboardBranch : null}
           onSignOut={onLogout}
@@ -2070,6 +2125,8 @@ function AppWorkspace({
         <FooterBar clinicName={branding?.clinicName} />
       </div>
     </main>
+    <EndOfDayReportPreview onClose={() => setDailyReportPreview(null)} report={dailyReportPreview} />
+    </>
   );
 }
 
@@ -2133,6 +2190,7 @@ export default function App() {
     handleUpdateStoreItem,
     handleDeleteStoreItem,
     handleProcessStoreSale,
+    handleLoadEndOfDayReport,
     handleCompleteAssignment,
     handleLogin,
     handleLoadReceipt,
@@ -2141,6 +2199,7 @@ export default function App() {
     handleLoadPrescriptions,
     handleLogout,
     handleRegisterPatient,
+    handleSavePricing,
     handleSaveSettings,
     handleCreateProcedureCatalog,
     handleUpdateProcedureCatalog,
@@ -2235,10 +2294,12 @@ export default function App() {
       onUpdateStoreItem={handleUpdateStoreItem}
       onDeleteStoreItem={handleDeleteStoreItem}
       onProcessStoreSale={handleProcessStoreSale}
+      onLoadDailyReport={handleLoadEndOfDayReport}
       onCreateBranch={handleCreateBranch}
       onLogout={handleLogout}
       onRegisterPatient={handleRegisterPatient}
       onSaveSettings={handleSaveSettings}
+      onSavePricing={handleSavePricing}
       onUpdateProcedureChargeBilling={handleUpdateProcedureChargeBilling}
       portalData={portalData}
       setCurrentView={setCurrentView}

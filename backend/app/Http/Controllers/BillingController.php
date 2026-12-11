@@ -54,24 +54,31 @@ final class BillingController extends Controller
         }
 
         $patientId = isset($payload['patient_id']) ? (int) $payload['patient_id'] : 0;
-        $registrationFee = round((float) ($payload['registration_fee'] ?? 0), 2);
-        $consultationFee = round((float) ($payload['consultation_fee'] ?? 0), 2);
+        $feePaymentMethod = strtolower(trim((string) ($payload['pricing_payment_method'] ?? 'cash')));
+        $feeInsuranceType = trim((string) ($payload['pricing_insurance_type'] ?? ''));
         $notes = trim((string) ($payload['notes'] ?? ''));
 
         if ($patientId <= 0) {
             Response::json(['message' => 'Select a patient before creating a frontdesk bill.'], 422);
         }
 
-        if ($registrationFee < 0 || $consultationFee < 0) {
-            Response::json(['message' => 'Registration and consultation fees must be zero or more.'], 422);
+        if (!in_array($feePaymentMethod, ['cash', 'mobile_money', 'card', 'insurance'], true)) {
+            Response::json(['message' => 'Choose a valid payment method to calculate the fee.'], 422);
         }
 
-        $amount = round($registrationFee + $consultationFee, 2);
+        if ($feePaymentMethod === 'insurance' && $feeInsuranceType === '') {
+            Response::json(['message' => 'Choose an insurance provider before creating the bill.'], 422);
+        }
 
         $patient = $this->patientById($pdo, $patientId);
         if (!$patient) {
             Response::json(['message' => 'The selected patient could not be found.'], 404);
         }
+
+        $fees = WalkinBilling::feesForPatient($pdo, $patientId, $feePaymentMethod, $feeInsuranceType);
+        $registrationFee = $fees['registration_fee'];
+        $consultationFee = $fees['consultation_fee'];
+        $amount = round($registrationFee + $consultationFee, 2);
 
         $patientName = $this->patientDisplayName($patient);
         $summaryNotes = [];
@@ -98,6 +105,8 @@ final class BillingController extends Controller
                 bill_type,
                 registration_fee,
                 consultation_fee,
+                fee_payment_method,
+                fee_insurance_type,
                 branch
             ) VALUES (
                 :patient_id,
@@ -111,6 +120,8 @@ final class BillingController extends Controller
                 :bill_type,
                 :registration_fee,
                 :consultation_fee,
+                :fee_payment_method,
+                :fee_insurance_type,
                 :branch
             )'
         );
@@ -125,6 +136,8 @@ final class BillingController extends Controller
             'bill_type' => 'frontdesk_fees',
             'registration_fee' => $registrationFee,
             'consultation_fee' => $consultationFee,
+            'fee_payment_method' => $feePaymentMethod,
+            'fee_insurance_type' => $feePaymentMethod === 'insurance' ? $feeInsuranceType : null,
             'branch' => $branch !== '' ? $branch : null,
         ]);
 
@@ -335,6 +348,24 @@ final class BillingController extends Controller
 
             if (abs($insurancePaymentAmount - $coveredAmount) > 0.01) {
                 Response::json(['message' => 'The insurance payment line must match the covered amount for this split payment.'], 422);
+            }
+        }
+
+        if ($this->resolvedBillType($billing) === 'frontdesk_fees') {
+            $feePaymentMethod = strtolower(trim((string) ($billing['fee_payment_method'] ?? '')));
+            if ($feePaymentMethod === 'insurance') {
+                if (!$usesInsurance) {
+                    Response::json(['message' => 'This bill was priced for insurance. Record an insurance payment using the selected insurer.'], 422);
+                }
+
+                if (
+                    WalkinBilling::isGabInsuranceType((string) ($billing['fee_insurance_type'] ?? ''))
+                    !== WalkinBilling::isGabInsuranceType((string) ($insurance['insurance_type'] ?? ''))
+                ) {
+                    Response::json(['message' => 'The payment insurer must use the same GAB or non-GAB fee schedule selected when creating the bill.'], 422);
+                }
+            } elseif ($feePaymentMethod !== '' && $usesInsurance) {
+                Response::json(['message' => 'This bill was priced for standard payment. Create a new bill using the insurance fee schedule before recording an insurance payment.'], 422);
             }
         }
 
@@ -1009,6 +1040,8 @@ final class BillingController extends Controller
             'consultationFee' => (float) ($row['consultation_fee'] ?? 0),
             'registrationFeeLabel' => 'GHS ' . number_format((float) ($row['registration_fee'] ?? 0), 2),
             'consultationFeeLabel' => 'GHS ' . number_format((float) ($row['consultation_fee'] ?? 0), 2),
+            'feePaymentMethod' => (string) ($row['fee_payment_method'] ?? ''),
+            'feeInsuranceType' => (string) ($row['fee_insurance_type'] ?? ''),
             'proceduresData' => $this->decodeProceduresData($row['procedures_data'] ?? null),
         ];
     }
@@ -1339,6 +1372,8 @@ final class BillingController extends Controller
         $this->ensureColumn($pdo, 'billing_records', 'registration_fee', "ALTER TABLE billing_records ADD COLUMN registration_fee DECIMAL(10,2) DEFAULT 0.00 AFTER bill_type");
         $this->ensureColumn($pdo, 'billing_records', 'consultation_fee', "ALTER TABLE billing_records ADD COLUMN consultation_fee DECIMAL(10,2) DEFAULT 0.00 AFTER registration_fee");
         $this->ensureColumn($pdo, 'billing_records', 'branch', 'ALTER TABLE billing_records ADD COLUMN branch VARCHAR(100) NULL AFTER consultation_fee');
+        $this->ensureColumn($pdo, 'billing_records', 'fee_payment_method', 'ALTER TABLE billing_records ADD COLUMN fee_payment_method VARCHAR(20) NULL AFTER branch');
+        $this->ensureColumn($pdo, 'billing_records', 'fee_insurance_type', 'ALTER TABLE billing_records ADD COLUMN fee_insurance_type VARCHAR(120) NULL AFTER fee_payment_method');
         $this->ensureColumn($pdo, 'health_insurance', 'receipt_number', 'ALTER TABLE health_insurance ADD COLUMN receipt_number VARCHAR(50) NULL AFTER billing_id');
 
         $this->ensureTable($pdo, 'payments_new', "CREATE TABLE IF NOT EXISTS payments_new (

@@ -257,7 +257,14 @@ export function AppointmentBookingModal({
   );
 }
 
-export function WalkinRegistrationModal({ insuranceCatalog = [], isOpen, onClose, onSuccess, onSubmit }) {
+export function WalkinRegistrationModal({
+  insuranceCatalog = [],
+  isOpen,
+  onClose,
+  onSuccess,
+  onSubmit,
+  pricing,
+}) {
   const [form, setForm] = React.useState({
     first_name: '',
     other_names: '',
@@ -292,7 +299,12 @@ export function WalkinRegistrationModal({ insuranceCatalog = [], isOpen, onClose
   const [payment, setPayment] = React.useState(() => createEmptyWalkinPayment());
   const [saving, setSaving] = React.useState(false);
   const [feedback, setFeedback] = React.useState('');
-  const fees = resolveFrontdeskFees(null, { isNewPatient: true });
+  const fees = resolveFrontdeskFees(null, {
+    isNewPatient: true,
+    paymentMethod: payment.payment_method,
+    insuranceType: payment.insurance?.insurance_type,
+    pricing,
+  });
   const paymentReady = isWalkinPaymentReady(fees, payment);
   const missingPatientFields = [];
   if (!form.first_name.trim()) missingPatientFields.push('first name');

@@ -14,7 +14,33 @@ function createPreview(value, fallbackValue) {
   return value || fallbackValue || null;
 }
 
-export function SettingsPanel({ branding, branches = [], onCreateBranch, onSave, saving }) {
+const DEFAULT_PRICING = {
+  registrationFee: 100,
+  consultationFee: 100,
+  insuranceRegistrationFee: 50,
+  insuranceConsultationFee: 100,
+  gabRegistrationFee: 55,
+  gabConsultationFee: 80,
+};
+
+const PRICING_FIELDS = [
+  ['registrationFee', 'Standard registration fee'],
+  ['consultationFee', 'Standard consultation fee'],
+  ['insuranceRegistrationFee', 'Insurance registration fee (non-GAB)'],
+  ['insuranceConsultationFee', 'Insurance consultation fee (non-GAB)'],
+  ['gabRegistrationFee', 'GAB registration fee'],
+  ['gabConsultationFee', 'GAB consultation fee'],
+];
+
+export function SettingsPanel({
+  branding,
+  branches = [],
+  onCreateBranch,
+  onSave,
+  onSavePricing,
+  pricing,
+  saving,
+}) {
   const [form, setForm] = React.useState({
     clinicName: branding?.clinicName ?? '',
     address: branding?.address ?? '',
@@ -28,6 +54,10 @@ export function SettingsPanel({ branding, branches = [], onCreateBranch, onSave,
   const [branchName, setBranchName] = React.useState('');
   const [branchSaving, setBranchSaving] = React.useState(false);
   const [branchFeedback, setBranchFeedback] = React.useState({ type: '', message: '' });
+  const [pricingForm, setPricingForm] = React.useState({ ...DEFAULT_PRICING, ...pricing });
+  const [pricingOpen, setPricingOpen] = React.useState(false);
+  const [pricingSaving, setPricingSaving] = React.useState(false);
+  const [pricingFeedback, setPricingFeedback] = React.useState({ type: '', message: '' });
 
   React.useEffect(() => {
     setForm((current) => ({
@@ -38,6 +68,10 @@ export function SettingsPanel({ branding, branches = [], onCreateBranch, onSave,
       email: branding?.email ?? '',
     }));
   }, [branding?.clinicName, branding?.address, branding?.phone, branding?.email]);
+
+  React.useEffect(() => {
+    setPricingForm({ ...DEFAULT_PRICING, ...pricing });
+  }, [pricing]);
 
   const loginPreview = React.useMemo(
     () => createPreview(form.loginWallpaper, branding?.loginWallpaper),
@@ -112,6 +146,33 @@ export function SettingsPanel({ branding, branches = [], onCreateBranch, onSave,
       setFeedback({ type: 'success', message: 'Settings saved successfully.' });
     } catch (error) {
       setFeedback({ type: 'error', message: error.message });
+    }
+  }
+
+  async function handleSavePricing() {
+    setPricingFeedback({ type: '', message: '' });
+    const invalidPricing = PRICING_FIELDS.some(([key]) => (
+      String(pricingForm[key] ?? '').trim() === ''
+      || !Number.isFinite(Number(pricingForm[key]))
+      || Number(pricingForm[key]) < 0
+    ));
+    if (invalidPricing) {
+      setPricingFeedback({ type: 'error', message: 'Enter a valid fee amount of zero or more in every field.' });
+      return;
+    }
+
+    setPricingSaving(true);
+
+    try {
+      const savedPricing = await onSavePricing(
+        Object.fromEntries(PRICING_FIELDS.map(([key]) => [key, Number(pricingForm[key])])),
+      );
+      setPricingForm({ ...DEFAULT_PRICING, ...savedPricing });
+      setPricingFeedback({ type: 'success', message: 'Walk-in fee pricing saved successfully.' });
+    } catch (error) {
+      setPricingFeedback({ type: 'error', message: error.message });
+    } finally {
+      setPricingSaving(false);
     }
   }
 
@@ -264,6 +325,71 @@ export function SettingsPanel({ branding, branches = [], onCreateBranch, onSave,
           </button>
         </div>
       </form>
+
+      <div className="workspace-form-section">
+        <div className="panel-heading workspace-card__header">
+          <div>
+            <p className="eyebrow">Front-desk fees</p>
+            <h3>Registration and consultation pricing</h3>
+            <p>Reception staff see these rates as read-only. Insurance rates are selected by insurer, with GAB priced separately.</p>
+          </div>
+          <button className="primary-button" onClick={() => {
+            setPricingFeedback({ type: '', message: '' });
+            setPricingOpen(true);
+          }} type="button">
+            Edit fee pricing
+          </button>
+        </div>
+      </div>
+
+      {pricingOpen ? (
+        <div className="workspace-modal-backdrop" onClick={() => setPricingOpen(false)} role="presentation">
+          <div
+            aria-modal="true"
+            className="workspace-modal"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <div className="workspace-modal__header">
+              <div>
+                <p className="eyebrow eyebrow--modal">Admin pricing</p>
+                <h3>Edit registration and consultation fees</h3>
+                <p>These fees are used for new registrations and return consultations due after one month.</p>
+              </div>
+              <button className="ghost-button secondary-action--compact" onClick={() => setPricingOpen(false)} type="button">
+                Close
+              </button>
+            </div>
+            <div className="workspace-modal__body">
+              <div className="form-grid">
+                {PRICING_FIELDS.map(([key, label]) => (
+                  <label className="field-block" key={key}>
+                    <span>{label} (GHS)</span>
+                    <input
+                      min="0"
+                      onChange={(event) => setPricingForm((current) => ({ ...current, [key]: event.target.value }))}
+                      required
+                      step="0.01"
+                      type="number"
+                      value={pricingForm[key]}
+                    />
+                  </label>
+                ))}
+              </div>
+              {pricingFeedback.message ? (
+                <p className={pricingFeedback.type === 'error' ? 'form-error' : 'form-success'} role="status">
+                  {pricingFeedback.message}
+                </p>
+              ) : null}
+              <div className="workspace-card__actions">
+                <button className="primary-button" disabled={pricingSaving} onClick={handleSavePricing} type="button">
+                  {pricingSaving ? 'Saving pricing...' : 'Save pricing'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

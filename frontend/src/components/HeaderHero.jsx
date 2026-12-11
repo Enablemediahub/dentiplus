@@ -13,8 +13,25 @@ export function HeaderHero({
   branchOptions = [],
   selectedBranch = '',
   onSelectBranch = null,
+  onPreviewDailyReport = null,
+  dailyReportRole = '',
+  dailyReportReceptionists = [],
 }) {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = React.useState(false);
+  const [reportLoading, setReportLoading] = React.useState(false);
+  const [reportError, setReportError] = React.useState('');
+  const [reportDate, setReportDate] = React.useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  });
+  const [selectedReceptionist, setSelectedReceptionist] = React.useState('');
+  const canOpenReport = typeof onPreviewDailyReport === 'function';
+
+  React.useEffect(() => {
+    if (dailyReportReceptionists.length && !dailyReportReceptionists.some((item) => String(item.id) === selectedReceptionist)) {
+      setSelectedReceptionist(String(dailyReportReceptionists[0].id));
+    }
+  }, [dailyReportReceptionists, selectedReceptionist]);
   const profileMenuRef = React.useRef(null);
   const heroProfileName = String(user?.last_name || '').trim() || user.name;
   const heroStyle = branding?.heroImage
@@ -77,6 +94,43 @@ export function HeaderHero({
           </div>
 
           <div className="header-actions portal-hero-actions">
+            {canOpenReport ? (
+              <div className="portal-hero-report-controls">
+                {dailyReportRole === 'admin' ? (
+                  <label className="portal-hero-report-field">
+                    <span>Receptionist</span>
+                    <select onChange={(event) => setSelectedReceptionist(event.target.value)} value={selectedReceptionist}>
+                      {dailyReportReceptionists.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+                    </select>
+                  </label>
+                ) : null}
+                <label className="portal-hero-report-field">
+                  <span>Report date</span>
+                  <input onChange={(event) => setReportDate(event.target.value)} type="date" value={reportDate} />
+                </label>
+                <button
+                  className="ghost-button portal-hero-report-button"
+                  disabled={reportLoading || (dailyReportRole === 'admin' && !selectedReceptionist)}
+                  onClick={async () => {
+                    setReportLoading(true);
+                    setReportError('');
+                    try {
+                      await onPreviewDailyReport(reportDate, dailyReportRole === 'admin' ? selectedReceptionist : '');
+                    } catch (error) {
+                      setReportError(error instanceof Error ? error.message : 'Unable to open the daily report.');
+                    } finally {
+                      setReportLoading(false);
+                    }
+                  }}
+                  title="Preview detailed receptionist activity before saving as PDF"
+                  type="button"
+                >
+                  <PortalIcon className="nav-icon" name="reports" />
+                  <span>{reportLoading ? 'Loading…' : 'Preview report'}</span>
+                </button>
+              </div>
+            ) : null}
+            {reportError ? <span aria-live="polite" className="portal-hero-report-error" role="alert">{reportError}</span> : null}
             <button
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               className="theme-toggle icon-button"

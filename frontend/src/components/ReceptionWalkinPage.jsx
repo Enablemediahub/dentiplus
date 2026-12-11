@@ -191,6 +191,7 @@ export function ReceptionWalkinPage({
   appointments,
   assignments,
   insurance,
+  pricing,
   onAssignPatient,
   onCreateAppointment,
   onRegisterPatient,
@@ -403,6 +404,7 @@ export function ReceptionWalkinPage({
           ].filter(Boolean).join(' '));
         }}
         onSubmit={onRegisterPatient}
+        pricing={pricing}
       />
       <AppointmentBookingModal
         dentists={appointments?.dentists ?? []}

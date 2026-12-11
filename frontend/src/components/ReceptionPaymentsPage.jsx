@@ -4,6 +4,7 @@ import { PortalIcon } from './PortalIcon';
 import { displayDateToIso, formatDateRangeLabel, isoToDisplayDate, normalizeDateEntry } from '../lib/dateInput';
 import { DEFAULT_INSURANCE_NAMES, normalizeInsuranceNameOption } from '../lib/insurance';
 import { matchesSearchText } from '../lib/search';
+import { resolveFrontdeskFees } from '../lib/frontdeskFees';
 
 function formatCurrency(value) {
   return `GHS ${Number(value ?? 0).toLocaleString(undefined, {
@@ -72,57 +73,6 @@ function clampPage(page, totalPages) {
 
 function getTodayDateValue() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function parseDateValue(value) {
-  const text = String(value ?? '').trim();
-  if (!text) {
-    return null;
-  }
-
-  const isoLike = text.replace(' ', 'T');
-  const parsed = new Date(isoLike);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function addMonths(date, months) {
-  const copy = new Date(date.getTime());
-  copy.setMonth(copy.getMonth() + months);
-  return copy;
-}
-
-function resolveFrontdeskFees(patient) {
-  if (!patient?.lastVisitAt) {
-    return {
-      registrationFee: '100',
-      consultationFee: '100',
-      ruleLabel: 'New patient: registration and consultation default to GHS 100 each.',
-    };
-  }
-
-  const lastVisitDate = parseDateValue(patient.lastVisitAt);
-  if (!lastVisitDate) {
-    return {
-      registrationFee: '100',
-      consultationFee: '100',
-      ruleLabel: 'New patient: registration and consultation default to GHS 100 each.',
-    };
-  }
-
-  const sixMonthsAfterVisit = addMonths(lastVisitDate, 6);
-  if (new Date() >= sixMonthsAfterVisit) {
-    return {
-      registrationFee: '0',
-      consultationFee: '100',
-      ruleLabel: `Returning after 6 months: registration is GHS 0 and consultation is GHS 100. Last paid consultation was ${patient.lastVisitLabel}.`,
-    };
-  }
-
-  return {
-    registrationFee: '0',
-    consultationFee: '0',
-    ruleLabel: `Seen within the last 6 months: both fees default to GHS 0. Last paid consultation was ${patient.lastVisitLabel}.`,
-  };
 }
 
 function matchesSearch(item, query) {
@@ -364,11 +314,13 @@ export function printThermalReceipt(receipt, copies = 1, targetWindow = null) {
   return true;
 }
 
-function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
+function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients, pricing, insuranceCatalog }) {
   const [search, setSearch] = React.useState('');
   const [selectedPatientId, setSelectedPatientId] = React.useState('');
-  const [registrationFee, setRegistrationFee] = React.useState('100');
-  const [consultationFee, setConsultationFee] = React.useState('100');
+  const [feePaymentMethod, setFeePaymentMethod] = React.useState('cash');
+  const [feeInsuranceType, setFeeInsuranceType] = React.useState('');
+  const [registrationFee, setRegistrationFee] = React.useState('0');
+  const [consultationFee, setConsultationFee] = React.useState('0');
   const [notes, setNotes] = React.useState('');
   const [saving, setSaving] = React.useState(false);
   const [feedback, setFeedback] = React.useState('');
@@ -380,8 +332,10 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
 
     setSearch('');
     setSelectedPatientId('');
-    setRegistrationFee('100');
-    setConsultationFee('100');
+    setFeePaymentMethod('cash');
+    setFeeInsuranceType('');
+    setRegistrationFee('0');
+    setConsultationFee('0');
     setNotes('');
     setFeedback('');
   }, [isOpen]);
@@ -402,7 +356,14 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
   const selectedPatient = filteredPatients.find((item) => String(item.id) === String(selectedPatientId))
     ?? (patients ?? []).find((item) => String(item.id) === String(selectedPatientId))
     ?? null;
-  const suggestedFees = resolveFrontdeskFees(selectedPatient);
+  const suggestedFees = resolveFrontdeskFees(selectedPatient, {
+    pricing,
+    paymentMethod: feePaymentMethod,
+    insuranceType: feeInsuranceType,
+  });
+  const insuranceTypeOptions = (insuranceCatalog?.length > 0 ? insuranceCatalog : DEFAULT_INSURANCE_NAMES)
+    .map(normalizeInsuranceNameOption)
+    .filter(Boolean);
   const total = Number(registrationFee || 0) + Number(consultationFee || 0);
 
   React.useEffect(() => {
@@ -410,9 +371,16 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
       return;
     }
 
-    setRegistrationFee(suggestedFees.registrationFee);
-    setConsultationFee(suggestedFees.consultationFee);
-  }, [isOpen, selectedPatientId, suggestedFees.consultationFee, suggestedFees.registrationFee]);
+    setRegistrationFee(String(suggestedFees.registrationFee));
+    setConsultationFee(String(suggestedFees.consultationFee));
+  }, [
+    isOpen,
+    selectedPatientId,
+    feePaymentMethod,
+    feeInsuranceType,
+    suggestedFees.consultationFee,
+    suggestedFees.registrationFee,
+  ]);
 
   if (!isOpen) {
     return null;
@@ -426,8 +394,8 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
     try {
       const response = await onSubmit({
         patient_id: Number(selectedPatientId),
-        registration_fee: Number(registrationFee),
-        consultation_fee: Number(consultationFee),
+        pricing_payment_method: feePaymentMethod,
+        pricing_insurance_type: feePaymentMethod === 'insurance' ? feeInsuranceType : '',
         notes,
       });
       onClose(response?.bill ?? null, response?.message ?? 'Frontdesk bill created successfully.');
@@ -494,6 +462,36 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
             <h4>Fee breakdown</h4>
             <div className="form-grid">
               <label className="field-block">
+                <span>Payment method for fee calculation</span>
+                <select
+                  onChange={(event) => {
+                    setFeePaymentMethod(event.target.value);
+                    setFeeInsuranceType('');
+                  }}
+                  value={feePaymentMethod}
+                >
+                  <option value="cash">Cash</option>
+                  <option value="mobile_money">Mobile Money</option>
+                  <option value="card">Card</option>
+                  <option value="insurance">Insurance</option>
+                </select>
+              </label>
+              {feePaymentMethod === 'insurance' ? (
+                <label className="field-block">
+                  <span>Insurance type</span>
+                  <select
+                    onChange={(event) => setFeeInsuranceType(event.target.value)}
+                    required
+                    value={feeInsuranceType}
+                  >
+                    <option value="">Choose insurance type</option>
+                    {insuranceTypeOptions.map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <label className="field-block">
                 <span>Selected patient</span>
                 <input readOnly type="text" value={selectedPatient ? `${selectedPatient.patientName} | ${selectedPatient.folderId}` : 'Choose a patient above'} />
               </label>
@@ -507,11 +505,11 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
               </label>
               <label className="field-block">
                 <span>Registration fee</span>
-                <input min="0" onChange={(event) => setRegistrationFee(event.target.value)} step="0.01" type="number" value={registrationFee} />
+                <input readOnly type="text" value={Number(registrationFee).toFixed(2)} />
               </label>
               <label className="field-block">
                 <span>Consultation fee</span>
-                <input min="0" onChange={(event) => setConsultationFee(event.target.value)} step="0.01" type="number" value={consultationFee} />
+                <input readOnly type="text" value={Number(consultationFee).toFixed(2)} />
               </label>
               <label className="field-block field-block--wide">
                 <span>Notes</span>
@@ -523,7 +521,11 @@ function FrontdeskBillingModal({ isOpen, onClose, onSubmit, patients }) {
           {feedback ? <p className="form-error">{feedback}</p> : null}
 
           <div className="workspace-card__actions">
-            <button className="primary-button" disabled={saving || !selectedPatientId} type="submit">
+            <button
+              className="primary-button"
+              disabled={saving || !selectedPatientId || (feePaymentMethod === 'insurance' && !feeInsuranceType)}
+              type="submit"
+            >
               <PortalIcon className="workspace-submit-icon" name="receipt" />
               <span>{saving ? 'Creating bill...' : total > 0 ? 'Create bill and continue to payment' : 'Save no-fee visit'}</span>
             </button>
@@ -753,18 +755,30 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
   const [feedback, setFeedback] = React.useState('');
 
   const billBalance = Number(bill?.balance ?? 0);
+  const feePaymentMethod = bill?.billType === 'frontdesk_fees'
+    ? String(bill.feePaymentMethod ?? '').toLowerCase()
+    : '';
+  const insurancePricedBill = feePaymentMethod === 'insurance';
+  const configuredInsuranceType = String(bill?.feeInsuranceType ?? '').trim();
   const insuranceTypeOptions = (insuranceCatalog.length > 0 ? insuranceCatalog : DEFAULT_INSURANCE_NAMES)
     .map(normalizeInsuranceNameOption)
     .filter(Boolean);
+  if (configuredInsuranceType && !insuranceTypeOptions.includes(configuredInsuranceType)) {
+    insuranceTypeOptions.unshift(configuredInsuranceType);
+  }
 
   React.useEffect(() => {
     if (!isOpen || !bill) {
       return;
     }
 
-    setPayments([{ method: 'cash', amount: '', transaction_id: '' }]);
+    setPayments([{
+      method: feePaymentMethod || 'cash',
+      amount: '',
+      transaction_id: '',
+    }]);
     setInsurance({
-      insurance_type: '',
+      insurance_type: configuredInsuranceType,
       company: '',
       insurance_number: '',
       insurance_category: '',
@@ -772,7 +786,7 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
       insurance_covered_amount: '',
     });
     setFeedback('');
-  }, [bill, billBalance, isOpen]);
+  }, [bill, billBalance, configuredInsuranceType, feePaymentMethod, isOpen]);
 
   function updatePayment(index, field, value) {
     setPayments((current) => current.map((entry, entryIndex) => (
@@ -798,6 +812,36 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
 
     return Number(entry.amount || 0);
   }, [insuranceCoveredAmount]);
+  function getMaxPaymentAmount(index) {
+    const otherPaymentsTotal = payments.reduce((sum, entry, entryIndex) => (
+      entryIndex === index ? sum : sum + getEffectivePaymentAmount(entry)
+    ), 0);
+    return Math.max(0, Math.round((billBalance - otherPaymentsTotal) * 100) / 100);
+  }
+  function updatePaymentAmount(index, value) {
+    const maxAmount = getMaxPaymentAmount(index);
+    const amount = Number(value);
+    if (value !== '' && Number.isFinite(amount) && amount > maxAmount) {
+      updatePayment(index, 'amount', maxAmount.toFixed(2));
+      setFeedback(`Payment amount cannot exceed the remaining bill balance of ${formatCurrency(maxAmount)}.`);
+      return;
+    }
+
+    updatePayment(index, 'amount', value);
+    setFeedback('');
+  }
+  function updateInsuranceCoveredAmount(index, value) {
+    const maxAmount = getMaxPaymentAmount(index);
+    const amount = Number(value);
+    if (value !== '' && Number.isFinite(amount) && amount > maxAmount) {
+      setInsurance((current) => ({ ...current, insurance_covered_amount: maxAmount.toFixed(2) }));
+      setFeedback(`Payment amount cannot exceed the remaining bill balance of ${formatCurrency(maxAmount)}.`);
+      return;
+    }
+
+    setInsurance((current) => ({ ...current, insurance_covered_amount: value }));
+    setFeedback('');
+  }
   const totalEntered = payments.reduce((sum, entry) => sum + getEffectivePaymentAmount(entry), 0);
   const requiresReference = payments.some((entry) => (
     ['mobile_money', 'card'].includes(entry.method) && String(entry.transaction_id ?? '').trim() === ''
@@ -926,6 +970,13 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
                     <span>Consultation fee</span>
                     <input readOnly type="text" value={bill.consultationFeeLabel} />
                   </label>
+                  {feePaymentMethod ? (
+                    <p className="field-block field-block--wide table-subcopy">
+                      Fee schedule: {insurancePricedBill
+                        ? `Insurance (${configuredInsuranceType})`
+                        : 'Standard payment'}. Use this fee schedule when recording payment.
+                    </p>
+                  ) : null}
                 </>
               ) : null}
             </div>
@@ -966,11 +1017,20 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
               <div className="form-grid">
                 <label className="field-block">
                   <span>Method</span>
-                  <select onChange={(event) => updatePayment(index, 'method', event.target.value)} value={entry.method}>
-                    <option value="cash">Cash</option>
-                    <option value="mobile_money">Mobile Money</option>
-                    <option value="card">Card / Paystack</option>
-                    <option disabled={insuranceLineCount > 0 && entry.method !== 'insurance'} value="insurance">Insurance</option>
+                  <select
+                    disabled={insurancePricedBill}
+                    onChange={(event) => updatePayment(index, 'method', event.target.value)}
+                    value={entry.method}
+                  >
+                    <option disabled={feePaymentMethod === 'insurance'} value="cash">Cash</option>
+                    <option disabled={feePaymentMethod === 'insurance'} value="mobile_money">Mobile Money</option>
+                    <option disabled={feePaymentMethod === 'insurance'} value="card">Card / Paystack</option>
+                    <option
+                      disabled={(feePaymentMethod !== '' && feePaymentMethod !== 'insurance') || (insuranceLineCount > 0 && entry.method !== 'insurance')}
+                      value="insurance"
+                    >
+                      Insurance
+                    </option>
                   </select>
                 </label>
 
@@ -978,7 +1038,8 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
                   <span>Amount</span>
                   <input
                     min="0"
-                    onChange={(event) => updatePayment(index, 'amount', event.target.value)}
+                    max={getMaxPaymentAmount(index)}
+                    onChange={(event) => updatePaymentAmount(index, event.target.value)}
                     placeholder={entry.method === 'insurance' ? 'Uses covered amount below' : '0.00'}
                     readOnly={entry.method === 'insurance'}
                     step="0.01"
@@ -999,7 +1060,11 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
                   <div className="form-grid">
                     <label className="field-block">
                       <span>Insurance type</span>
-                      <select onChange={(event) => setInsurance((current) => ({ ...current, insurance_type: event.target.value }))} value={insurance.insurance_type}>
+                      <select
+                        disabled={insurancePricedBill}
+                        onChange={(event) => setInsurance((current) => ({ ...current, insurance_type: event.target.value }))}
+                        value={insurance.insurance_type}
+                      >
                         <option value="">Choose insurance type</option>
                         {insuranceTypeOptions.map((name) => (
                           <option key={name} value={name}>
@@ -1010,7 +1075,15 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
                     </label>
                     <label className="field-block">
                       <span>Covered amount</span>
-                      <input min="0" onChange={(event) => setInsurance((current) => ({ ...current, insurance_covered_amount: event.target.value }))} placeholder="0.00" step="0.01" type="number" value={insurance.insurance_covered_amount} />
+                      <input
+                        max={getMaxPaymentAmount(index)}
+                        min="0"
+                        onChange={(event) => updateInsuranceCoveredAmount(index, event.target.value)}
+                        placeholder="0.00"
+                        step="0.01"
+                        type="number"
+                        value={insurance.insurance_covered_amount}
+                      />
                     </label>
                     <label className="field-block">
                       <span>Insurance number</span>
@@ -1039,10 +1112,12 @@ export function PaymentProcessingModal({ bill, insuranceCatalog = [], isOpen, on
             </div>
           ))}
 
-          <button className="ghost-button workspace-inline-action" onClick={addPaymentLine} type="button">
-            <PortalIcon className="workspace-submit-icon" name="plus-square" />
-            <span>Add another payment method</span>
-          </button>
+          {!insurancePricedBill ? (
+            <button className="ghost-button workspace-inline-action" onClick={addPaymentLine} type="button">
+              <PortalIcon className="workspace-submit-icon" name="plus-square" />
+              <span>Add another payment method</span>
+            </button>
+          ) : null}
 
           {feedback ? <p className="form-error">{feedback}</p> : null}
 
@@ -1068,6 +1143,7 @@ export function ReceptionPaymentsPage({
   billing,
   dashboard,
   insurance,
+  pricing,
   onCreateBillingPayment,
   onCreateFrontdeskBill,
   onDeleteBilling,
@@ -1622,6 +1698,7 @@ export function ReceptionPaymentsPage({
       </section>
 
       <FrontdeskBillingModal
+        insuranceCatalog={insurance?.catalog ?? []}
         isOpen={frontdeskModalOpen}
         onClose={(bill, message = '') => {
           setFrontdeskModalOpen(false);
@@ -1634,6 +1711,7 @@ export function ReceptionPaymentsPage({
         }}
         onSubmit={onCreateFrontdeskBill}
         patients={patients?.items ?? []}
+        pricing={pricing}
       />
 
       <PaymentProcessingModal

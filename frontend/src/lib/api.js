@@ -83,6 +83,11 @@ export const api = {
   session: (token) => request('/auth/session', { token }),
   logout: (token) => request('/auth/logout', { method: 'POST', token }),
   dashboard: (token, branch = '') => request(withBranchQuery('/dashboard', branch), { token }),
+  endOfDayReport: (token, date, receptionistId = '') => {
+    const query = new URLSearchParams({ date });
+    if (receptionistId) query.set('receptionist_id', String(receptionistId));
+    return request(`/dashboard/end-of-day-report?${query.toString()}`, { token });
+  },
   appointments: (token, branch = '') => request(withBranchQuery('/appointments', branch), { token }),
   createAppointment: (token, body) => request('/appointments', { method: 'POST', token, body }),
   assignments: (token, branch = '') => request(withBranchQuery('/patient-assignments', branch), { token }),
@@ -137,6 +142,8 @@ export const api = {
   resetStaffPassword: (token, body) => request('/staff/reset-password', { method: 'POST', token, body }),
   settings: (token) => request('/settings', { token }),
   updateSettings: (token, body) => request('/settings', { method: 'POST', token, body }),
+  pricing: (token) => request('/settings/pricing', { token }),
+  updatePricing: (token, body) => request('/settings/pricing', { method: 'POST', token, body }),
   createBranch: (token, body) => request('/settings/branches', { method: 'POST', token, body }),
   store: (token, branch = '') => request(withBranchQuery('/store', branch), { token }),
   createStoreItem: (token, body) => request('/store/items', { method: 'POST', token, body }),

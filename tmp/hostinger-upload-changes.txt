@@ -1,5 +1,5 @@
 Dentiplus incremental Hostinger upload
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 Package folder: tmp/hostinger-package
 
@@ -12,14 +12,26 @@ Backend:
 4. app/Http/Controllers/InsuranceController.php
 5. app/Http/Controllers/PatientController.php
 6. app/Http/Controllers/ProcedureChargeController.php
-7. app/Support/WalkinBilling.php
-8. routes/api.php
+7. app/Http/Controllers/SettingsController.php
+8. app/Http/Controllers/EndOfDayReportController.php
+9. app/Support/WalkinBilling.php
+10. routes/api.php
 
 Frontend:
-9. public_html/assets/index-Ct4xHYC2.js
-10. public_html/assets/index-xjGj2KBQ.css
-11. public_html/index.html
+11. public_html/assets/index-D5WRqei8.js
+12. public_html/assets/index-CQnDOh6Z.css
+13. public_html/index.html
 
 Upload the backend files first, then both frontend assets. Upload public_html/index.html last. Keep old hashed assets on the server. Do not upload .env, logs, or local startup scripts.
 
-The frontend now reports the failing endpoint and HTTP status when an API error has no server message. A successful save followed by a refresh error is shown as a save with a warning. Before retrying a failed registration, check whether the patient was already created to avoid duplicates.
+This update adds an admin fee-pricing modal under Settings > Front-desk fees. Defaults are GHS 100/100 for standard payments, GHS 50/100 for non-GAB insurance, and GHS 55/80 for GAB. Receptionist fee fields are read-only; return consultations are due after one month, without a repeat registration fee. The backend reads the persisted clinic_pricing table and calculates the fees authoritatively. The database user needs permission to create/read/update this table.
+
+The /payments existing-patient bill modal now calculates the applicable standard or insurance fee from the selected payment method and insurer. It never adds a registration fee for existing patients, and the one-month consultation eligibility rule remains in effect. The bill stores the selected fee schedule, and payment processing enforces that an insurance-priced bill is settled with the same GAB/non-GAB schedule; standard-priced bills cannot be settled as insurance. The database user needs permission to add the fee-schedule columns to billing_records on first use.
+
+Payment line amounts in the /payments modal are capped at the bill's remaining balance, accounting for amounts entered on other payment lines. Insurance covered amounts follow the same limit.
+
+The receptionist dashboard now offers a Daily report preview for a selected date. The receptionist can inspect recorded payment transactions and payment-method totals, insurance coverage, patient registrations, eDental Store sales and line items, and patient assignments before using the browser print dialog to save a PDF. Store sales are shown separately because their current records do not store payment method.
+
+Admins can preview the same report from their dashboard by choosing any receptionist and date. The API restricts receptionist requests to their own records and allows admins to request reports for a selected receptionist. The report is generated from server-side records; the browser uses print-to-PDF, so PDF editing restrictions are not applied.
+
+The frontend bundle also includes the pricing-save callback wiring fix and improved modal title contrast. The frontend continues to report endpoint/HTTP errors, show refresh warnings after successful saves, and avoid duplicate registrations on retry.

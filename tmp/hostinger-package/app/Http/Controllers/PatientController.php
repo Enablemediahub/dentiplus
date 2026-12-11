@@ -74,7 +74,12 @@ final class PatientController extends Controller
             Response::json(['message' => 'Birth date must use the YYYY-MM-DD format.'], 422);
         }
 
-        $fees = WalkinBilling::feesForNewPatient();
+        $insurance = is_array($payload['insurance'] ?? null) ? $payload['insurance'] : [];
+        $fees = WalkinBilling::feesForNewPatient(
+            $pdo,
+            (string) ($payload['payment_method'] ?? ''),
+            (string) ($insurance['insurance_type'] ?? ''),
+        );
         try {
             $payment = WalkinBilling::validatePayment($payload, $fees);
         } catch (InvalidArgumentException $exception) {

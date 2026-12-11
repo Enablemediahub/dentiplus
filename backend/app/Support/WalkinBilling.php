@@ -10,23 +10,58 @@ use PDO;
 
 final class WalkinBilling
 {
-    public static function feesForNewPatient(): array
+    public static function pricing(PDO $pdo): array
     {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS clinic_pricing (
+                id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+                registration_fee DECIMAL(10,2) NOT NULL DEFAULT 100.00,
+                consultation_fee DECIMAL(10,2) NOT NULL DEFAULT 100.00,
+                insurance_registration_fee DECIMAL(10,2) NOT NULL DEFAULT 50.00,
+                insurance_consultation_fee DECIMAL(10,2) NOT NULL DEFAULT 100.00,
+                gab_registration_fee DECIMAL(10,2) NOT NULL DEFAULT 55.00,
+                gab_consultation_fee DECIMAL(10,2) NOT NULL DEFAULT 80.00
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+        $pdo->exec('INSERT IGNORE INTO clinic_pricing (id) VALUES (1)');
+        $row = $pdo->query('SELECT * FROM clinic_pricing WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+
         return [
-            'registration_fee' => 100.0,
-            'consultation_fee' => 100.0,
+            'registrationFee' => (float) $row['registration_fee'],
+            'consultationFee' => (float) $row['consultation_fee'],
+            'insuranceRegistrationFee' => (float) $row['insurance_registration_fee'],
+            'insuranceConsultationFee' => (float) $row['insurance_consultation_fee'],
+            'gabRegistrationFee' => (float) $row['gab_registration_fee'],
+            'gabConsultationFee' => (float) $row['gab_consultation_fee'],
         ];
     }
 
-    public static function feesForPatient(PDO $pdo, int $patientId): array
-    {
+    public static function feesForNewPatient(
+        PDO $pdo,
+        string $paymentMethod = '',
+        string $insuranceType = '',
+    ): array {
+        $fees = self::feesForPaymentMethod(self::pricing($pdo), $paymentMethod, $insuranceType);
+
+        return [
+            'registration_fee' => $fees['registrationFee'],
+            'consultation_fee' => $fees['consultationFee'],
+        ];
+    }
+
+    public static function feesForPatient(
+        PDO $pdo,
+        int $patientId,
+        string $paymentMethod = '',
+        string $insuranceType = '',
+    ): array {
         $statement = $pdo->prepare(
             "SELECT CASE
                 WHEN MAX(r.created_at) IS NULL
-                  OR DATE_ADD(DATE(MAX(r.created_at)), INTERVAL 6 MONTH) <= CURRENT_DATE()
-                THEN 100.00
+                  OR DATE_ADD(DATE(MAX(r.created_at)), INTERVAL 1 MONTH) <= CURRENT_DATE()
+                THEN 1
                 ELSE 0.00
-             END AS consultation_fee
+             END AS consultation_due
              FROM billing_records br
              INNER JOIN receipts r ON r.billing_id = br.id
              WHERE br.patient_id = :patient_id
@@ -34,10 +69,38 @@ final class WalkinBilling
                AND COALESCE(br.consultation_fee, 0) > 0"
         );
         $statement->execute(['patient_id' => $patientId]);
+        $consultationDue = (bool) $statement->fetchColumn();
+        $schedule = self::feesForPaymentMethod(self::pricing($pdo), $paymentMethod, $insuranceType);
 
         return [
             'registration_fee' => 0.0,
-            'consultation_fee' => (float) $statement->fetchColumn(),
+            'consultation_fee' => $consultationDue ? $schedule['consultationFee'] : 0.0,
+        ];
+    }
+
+    public static function isGabInsuranceType(string $insuranceType): bool
+    {
+        return preg_match('/\bGAB\b/i', $insuranceType) === 1;
+    }
+
+    public static function feesForPaymentMethod(array $pricing, string $paymentMethod, string $insuranceType): array
+    {
+        if (strtolower(trim($paymentMethod)) === 'insurance') {
+            $isGab = self::isGabInsuranceType($insuranceType);
+
+            return [
+                'registrationFee' => (float) ($isGab
+                    ? $pricing['gabRegistrationFee']
+                    : $pricing['insuranceRegistrationFee']),
+                'consultationFee' => (float) ($isGab
+                    ? $pricing['gabConsultationFee']
+                    : $pricing['insuranceConsultationFee']),
+            ];
+        }
+
+        return [
+            'registrationFee' => (float) $pricing['registrationFee'],
+            'consultationFee' => (float) $pricing['consultationFee'],
         ];
     }
 

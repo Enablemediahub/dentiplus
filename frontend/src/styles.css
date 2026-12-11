@@ -1128,6 +1128,249 @@ button {
   margin-left: auto;
 }
 
+.portal-hero-report-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.portal-hero-report-button .nav-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.portal-hero-report-button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.portal-hero-report-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.portal-hero-report-field {
+  display: grid;
+  gap: 4px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.portal-hero-report-field input,
+.portal-hero-report-field select {
+  width: 150px;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(11, 23, 38, 0.65);
+  color: #fff;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.portal-hero-report-field select {
+  width: 190px;
+}
+
+.daily-report-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  overflow: auto;
+  padding: 28px;
+  background: rgba(5, 12, 22, 0.78);
+}
+
+.daily-report-sheet {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 36px;
+  border: 1px solid #d9e1e9;
+  border-radius: 16px;
+  background: #fff;
+  color: #142233;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3);
+}
+
+.daily-report-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: -8px 0 26px;
+  color: #536376;
+  font-size: 13px;
+}
+
+.daily-report-actions > div {
+  display: flex;
+  gap: 8px;
+}
+
+.daily-report-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #e1e7ed;
+}
+
+.daily-report-heading h1 {
+  margin: 5px 0;
+  color: #13243a;
+  font-size: clamp(24px, 3vw, 34px);
+}
+
+.daily-report-subtitle,
+.daily-report-note {
+  margin: 4px 0 0;
+  color: #657487;
+  font-size: 13px;
+}
+
+.daily-report-heading dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(100px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.daily-report-heading dt {
+  color: #68798c;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.daily-report-heading dd {
+  margin: 5px 0 0;
+  color: #17283a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.daily-report-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 26px;
+}
+
+.daily-report-summary article {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 98px;
+  padding: 14px;
+  border: 1px solid #e1e7ed;
+  border-radius: 12px;
+  background: #f7f9fb;
+}
+
+.daily-report-summary span,
+.daily-report-summary small {
+  color: #627286;
+  font-size: 11px;
+}
+
+.daily-report-summary strong {
+  color: #14263b;
+  font-size: 18px;
+}
+
+.daily-report-section {
+  margin-top: 22px;
+  break-inside: avoid;
+}
+
+.daily-report-section h2 {
+  margin: 0 0 10px;
+  color: #172a40;
+  font-size: 16px;
+}
+
+.daily-report-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e1e7ed;
+  border-radius: 10px;
+}
+
+.daily-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.daily-report-table th,
+.daily-report-table td {
+  padding: 8px 9px;
+  border-bottom: 1px solid #e8edf2;
+  text-align: left;
+  vertical-align: top;
+}
+
+.daily-report-table th {
+  background: #f3f6f9;
+  color: #4e6074;
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.daily-report-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.daily-report-footer {
+  margin-top: 28px;
+  padding-top: 12px;
+  border-top: 1px solid #e1e7ed;
+  color: #657487;
+  font-size: 10px;
+}
+
+@media print {
+  @page { size: landscape; margin: 12mm; }
+  body * { visibility: hidden !important; }
+  .daily-report-print-root,
+  .daily-report-print-root * { visibility: visible !important; }
+  .daily-report-backdrop {
+    position: static;
+    inset: auto;
+    overflow: visible;
+    padding: 0;
+    background: #fff;
+  }
+  .daily-report-sheet {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .daily-report-actions { display: none !important; }
+  .daily-report-table-wrap { overflow: visible; }
+  .daily-report-table { font-size: 9px; }
+  .daily-report-table th,
+  .daily-report-table td { padding: 5px; }
+  .daily-report-section { break-inside: avoid; }
+}
+
+.portal-hero-report-error {
+  max-width: 240px;
+  color: #ffd5cc;
+  font-size: 12px;
+}
+
 .portal-hero .ghost-button,
 .portal-hero .profile-chip {
   background: rgba(255, 255, 255, 0.12);
@@ -2507,6 +2750,10 @@ button {
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
 }
 
+.workspace-modal h3 {
+  color: var(--text-primary);
+}
+
 .workspace-modal--wide {
   width: min(1080px, 100%);
 }
@@ -3448,6 +3695,19 @@ button {
 }
 
 @media (max-width: 920px) {
+  .portal-hero-actions,
+  .portal-hero-report-controls {
+    flex-wrap: wrap;
+  }
+
+  .portal-hero-actions {
+    width: 100%;
+  }
+
+  .portal-hero-report-field select {
+    width: min(190px, 44vw);
+  }
+
   .app-shell {
     height: auto;
     overflow: auto;

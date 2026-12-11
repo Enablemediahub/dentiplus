@@ -1,5 +1,5 @@
 Dentiplus Hostinger deployment
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 Incremental upload files
 Upload these files from this package to the matching paths in the existing Hostinger deployment:
@@ -11,16 +11,18 @@ Backend:
 4. app/Http/Controllers/InsuranceController.php
 5. app/Http/Controllers/PatientController.php
 6. app/Http/Controllers/ProcedureChargeController.php
-7. app/Support/WalkinBilling.php
-8. routes/api.php
+7. app/Http/Controllers/SettingsController.php
+8. app/Http/Controllers/EndOfDayReportController.php
+9. app/Support/WalkinBilling.php
+10. routes/api.php
 
 Frontend:
-9. public_html/assets/index-Ct4xHYC2.js
-10. public_html/assets/index-xjGj2KBQ.css
-11. public_html/index.html
+11. public_html/assets/index-D5WRqei8.js
+12. public_html/assets/index-CQnDOh6Z.css
+13. public_html/index.html
 
 Upload order
-1. Upload all backend controllers, app/Support/WalkinBilling.php, and routes/api.php first.
+1. Upload all listed backend controllers, app/Support/WalkinBilling.php, and routes/api.php first.
 2. Upload both hashed frontend assets.
 3. Upload public_html/index.html last; it references the new JavaScript and CSS assets.
 4. Keep old hashed assets on the server so cached pages can still load.
@@ -36,8 +38,18 @@ What this update includes
 - Receptionists can cancel a waiting-list assignment. It stays in the assignment history as cancelled, and the patient returns to the registered list.
 - Walk-in registration passes the in-scope registration callback into the receipt flow to avoid an undefined-handler error.
 - API errors now display the request endpoint and HTTP status when the server does not provide a message. A successful patient save followed by a failed workspace refresh is reported as a save with a refresh warning, rather than a registration failure.
+- Admin Settings includes an Edit fee pricing modal under Front-desk fees. It is prefilled with GHS 100/100 for standard payments, GHS 50/100 for non-GAB insurance, and GHS 55/80 for GAB. Receptionist fee fields are read-only and recalculate when insurance/provider is selected.
+- Returning patients owe the configured consultation fee after one month; registration is not charged again. The backend enforces the stored fee schedule rather than trusting submitted fee fields.
+- The /payments frontdesk-bill flow uses the selected standard or insurance fee schedule for existing patients, keeps registration at zero, and applies the one-month consultation rule. The selected schedule is stored on the bill and enforced when payment is recorded.
+- Payment line and insurance-covered amounts in the /payments modal are capped at the bill's remaining balance, accounting for amounts entered on other payment lines.
+- The payment schedule columns are added to billing_records on first use; the database user needs permission to alter that table.
+- Fee pricing is persisted in the clinic_pricing table and exposed through the Settings API. The database user needs permission to create and update this table.
+- The frontend bundle fixes the undefined handleSavePricing bootstrap error and improves contrast for modal headings in both themes.
 - On first cancellation, the backend adds the registered value to the patients.status ENUM if needed, preserving existing options. The database user needs permission to alter that column.
 - The first report request adds nullable billing_id and assignment_id columns when missing. The database user must have permission to alter patient_assignments and billing_records.
+- The receptionist dashboard has a dated end-of-day report preview that can be printed or saved as PDF. It includes payment transaction details and method totals, insurance coverage, patient registrations, eDental Store sales and line items, and patient assignments with dentists. Store payment methods are not captured in the current schema, so store totals appear separately.
+- Admins can request the same report for any date and selected receptionist. Receptionist requests are restricted to the signed-in receptionist; admin requests validate that the selected staff account has the Receptionist role.
+- The preview uses the browser print dialog to save as PDF. The generated PDF is a snapshot of server data, but no PDF edit restriction or digital signature is applied.
 
 Do not upload .env, .env.example, .env.hostinger.example, local logs, or local startup scripts during an incremental update. Keep the existing server-side .env unchanged.
 

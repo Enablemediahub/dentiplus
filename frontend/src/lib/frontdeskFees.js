@@ -23,12 +23,44 @@ function addMonths(date, months) {
   return copy;
 }
 
-export function resolveFrontdeskFees(patient, { isNewPatient = false } = {}) {
+const DEFAULT_PRICING = {
+  registrationFee: 100,
+  consultationFee: 100,
+  insuranceRegistrationFee: 50,
+  insuranceConsultationFee: 100,
+  gabRegistrationFee: 55,
+  gabConsultationFee: 80,
+};
+
+function resolveScheduledFees(pricing = {}, paymentMethod = '', insuranceType = '') {
+  const rates = { ...DEFAULT_PRICING, ...pricing };
+  if (paymentMethod === 'insurance') {
+    const isGab = /\bGAB\b/i.test(String(insuranceType));
+    return {
+      registrationFee: Number(isGab ? rates.gabRegistrationFee : rates.insuranceRegistrationFee),
+      consultationFee: Number(isGab ? rates.gabConsultationFee : rates.insuranceConsultationFee),
+    };
+  }
+
+  return {
+    registrationFee: Number(rates.registrationFee),
+    consultationFee: Number(rates.consultationFee),
+  };
+}
+
+export function resolveFrontdeskFees(patient, {
+  isNewPatient = false,
+  pricing,
+  paymentMethod = '',
+  insuranceType = '',
+} = {}) {
+  const scheduledFees = resolveScheduledFees(pricing, paymentMethod, insuranceType);
   if (isNewPatient) {
     return {
-      registrationFee: 100,
-      consultationFee: 100,
-      ruleLabel: 'New patient: registration and consultation default to GHS 100 each.',
+      ...scheduledFees,
+      ruleLabel: paymentMethod === 'insurance'
+        ? `Insurance pricing: registration GHS ${scheduledFees.registrationFee.toFixed(2)} and consultation GHS ${scheduledFees.consultationFee.toFixed(2)}.`
+        : `Standard pricing: registration GHS ${scheduledFees.registrationFee.toFixed(2)} and consultation GHS ${scheduledFees.consultationFee.toFixed(2)}.`,
     };
   }
 
@@ -44,24 +76,24 @@ export function resolveFrontdeskFees(patient, { isNewPatient = false } = {}) {
   if (!lastVisitDate) {
     return {
       registrationFee: 0,
-      consultationFee: 100,
-      ruleLabel: 'Existing patient: no consultation payment is recorded, so the GHS 100 consultation fee applies. Registration is not charged again.',
+      consultationFee: scheduledFees.consultationFee,
+      ruleLabel: `No consultation payment is recorded, so the GHS ${scheduledFees.consultationFee.toFixed(2)} consultation fee applies. Registration is not charged again.`,
     };
   }
 
-  const sixMonthsAfterVisit = addMonths(lastVisitDate, 6);
-  if (new Date() >= sixMonthsAfterVisit) {
+  const oneMonthAfterVisit = addMonths(lastVisitDate, 1);
+  if (new Date() >= oneMonthAfterVisit) {
     return {
       registrationFee: 0,
-      consultationFee: 100,
-      ruleLabel: `Returning after 6 months: consultation is GHS 100; registration is not charged again. Last paid consultation was ${patient.lastVisitLabel}.`,
+      consultationFee: scheduledFees.consultationFee,
+      ruleLabel: `Returning after one month: consultation is GHS ${scheduledFees.consultationFee.toFixed(2)}; registration is not charged again. Last paid consultation was ${patient.lastVisitLabel}.`,
     };
   }
 
   return {
     registrationFee: 0,
     consultationFee: 0,
-    ruleLabel: `Seen within the last 6 months: no registration or consultation fee is due. Last paid consultation was ${patient.lastVisitLabel}.`,
+    ruleLabel: `Seen within one month: no registration or consultation fee is due. Last paid consultation was ${patient.lastVisitLabel}.`,
   };
 }
 
@@ -128,15 +160,32 @@ export function updateWalkinPayment(payment, name, value) {
   const insuranceField = insuranceFields[name];
 
   if (!insuranceField) {
+    if (name === 'payment_method') {
+      return {
+        ...payment,
+        payment_method: value,
+        payment_amount: '',
+        insurance: { ...payment.insurance, insurance_covered_amount: '' },
+      };
+    }
     return { ...payment, [name]: value };
+  }
+
+  const updatedInsurance = {
+    ...payment.insurance,
+    [insuranceField]: value,
+  };
+  if (name === 'insurance_type') {
+    updatedInsurance.insurance_covered_amount = '';
   }
 
   return {
     ...payment,
-    ...(name === 'insurance_covered_amount' ? { payment_amount: value } : {}),
-    insurance: {
-      ...payment.insurance,
-      [insuranceField]: value,
-    },
+    ...(name === 'insurance_covered_amount'
+      ? { payment_amount: value }
+      : name === 'insurance_type'
+        ? { payment_amount: '' }
+        : {}),
+    insurance: updatedInsurance,
   };
 }
