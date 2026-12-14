@@ -1124,7 +1124,21 @@ function useDentiplusPortal() {
     if (!token) {
       throw new Error('Sign in again before opening the daily report.');
     }
-    return api.endOfDayReport(token, date, receptionistId);
+    const report = await api.endOfDayReport(token, date, receptionistId);
+    const role = normalizeRole(
+      portalData?.session?.user?.staff_role ?? portalData?.session?.user?.role,
+    );
+    if (role !== 'receptionist') {
+      return report;
+    }
+
+    const expenses = (portalData?.expenses?.items ?? [])
+      .filter((expense) => expense.expenseDate === date);
+    return {
+      ...report,
+      expenses,
+      expenseTotal: expenses.reduce((total, expense) => total + Number(expense.amount ?? 0), 0),
+    };
   }
 
   async function handleCreateStaff(values) {

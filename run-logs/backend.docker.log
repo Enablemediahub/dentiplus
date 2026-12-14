@@ -1,0 +1,47 @@
+ Image dentiplus-backend Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 542B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 189B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/php:8.3-cli
+#3 ...
+
+#4 [auth] library/php:pull token for registry-1.docker.io
+#4 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/php:8.3-cli
+#3 DONE 2.4s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 45B done
+#5 DONE 0.0s
+
+#6 [1/3] FROM docker.io/library/php:8.3-cli@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a
+#6 resolve docker.io/library/php:8.3-cli@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a done
+#6 DONE 0.0s
+
+#7 [2/3] RUN docker-php-ext-install pdo_mysql
+#7 CACHED
+
+#8 [3/3] WORKDIR /var/www/html
+#8 CACHED
+
+#9 exporting to image
+#9 exporting layers done
+#9 exporting manifest sha256:67a2f9a3bf364fa59463189408f0f345e9c4f1fa3c15368ec7e17c2df056022d done
+#9 exporting config sha256:53fec97f1d312fa658f2cce77bdc5cc149dfbd6bd86b0b173fdbdbcc911ec240 done
+#9 exporting attestation manifest sha256:7315edf9902b39d5fc19c2f6b520b52343c7d77725cf8a3d9fd3b3d6e70bec49 done
+#9 exporting manifest list sha256:153a6ec6923c2cf434fc3bffce57ae9dc1619ea018fe06f177146fdc81a7c9fe done
+#9 naming to docker.io/library/dentiplus-backend:latest done
+#9 unpacking to docker.io/library/dentiplus-backend:latest done
+#9 DONE 0.0s
+
+#10 resolving provenance for metadata file
+#10 DONE 0.0s
+ Image dentiplus-backend Built 
+ Container dentiplus-backend-1 Starting 
+ Container dentiplus-backend-1 Started 

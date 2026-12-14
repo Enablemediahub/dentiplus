@@ -64,6 +64,9 @@ final class EndOfDayReportController extends Controller
                     COALESCE(NULLIF(p.patient_name, ''), NULLIF(TRIM(CONCAT_WS(' ', pt.first_name, pt.other_names, pt.last_name)), ''), 'Unknown patient') AS patient_name,
                     pt.folder_id,
                     COALESCE(br.bill_type, 'Payment') AS bill_type,
+                    br.id AS billing_id,
+                    br.amount AS bill_amount,
+                    br.procedures_data,
                     (SELECT r.receipt_number FROM receipts r WHERE r.payment_id = p.id ORDER BY r.id DESC LIMIT 1) AS receipt_number
              FROM payments p
              LEFT JOIN patients pt ON pt.id = p.patient_id
@@ -72,17 +75,28 @@ final class EndOfDayReportController extends Controller
              ORDER BY p.payment_date ASC, p.id ASC"
         );
         $paymentStatement->execute($parameters);
-        $payments = array_map(static fn (array $row): array => [
-            'paymentId' => (int) $row['id'],
-            'time' => (string) ($row['payment_date'] ?? ''),
-            'amount' => (float) ($row['amount'] ?? 0),
-            'method' => (string) ($row['payment_method'] ?? 'unknown'),
-            'transactionId' => (string) ($row['transaction_id'] ?? ''),
-            'receiptNumber' => (string) ($row['receipt_number'] ?? ''),
-            'billType' => (string) ($row['bill_type'] ?? 'Payment'),
-            'patientName' => (string) ($row['patient_name'] ?? 'Unknown patient'),
-            'folderId' => (string) ($row['folder_id'] ?? ''),
-        ], $paymentStatement->fetchAll(PDO::FETCH_ASSOC));
+        $payments = array_map(static function (array $row): array {
+            $procedures = json_decode((string) ($row['procedures_data'] ?? '[]'), true);
+            $procedures = is_array($procedures) ? array_values(array_map(static fn (array $line): array => [
+                'name' => (string) ($line['name'] ?? 'Procedure'),
+                'amount' => round((float) ($line['amount'] ?? 0), 2),
+            ], array_filter($procedures, 'is_array'))) : [];
+
+            return [
+                'paymentId' => (int) $row['id'],
+                'time' => (string) ($row['payment_date'] ?? ''),
+                'amount' => (float) ($row['amount'] ?? 0),
+                'method' => (string) ($row['payment_method'] ?? 'unknown'),
+                'transactionId' => (string) ($row['transaction_id'] ?? ''),
+                'receiptNumber' => (string) ($row['receipt_number'] ?? ''),
+                'billType' => (string) ($row['bill_type'] ?? 'Payment'),
+                'billingId' => isset($row['billing_id']) ? (int) $row['billing_id'] : null,
+                'billAmount' => isset($row['bill_amount']) ? (float) $row['bill_amount'] : null,
+                'procedures' => $procedures,
+                'patientName' => (string) ($row['patient_name'] ?? 'Unknown patient'),
+                'folderId' => (string) ($row['folder_id'] ?? ''),
+            ];
+        }, $paymentStatement->fetchAll(PDO::FETCH_ASSOC));
 
         $totals = [];
         foreach ($payments as $payment) {

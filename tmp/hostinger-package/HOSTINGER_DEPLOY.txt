@@ -1,16 +1,18 @@
 Dentiplus Hostinger deployment
-Last updated: 2026-12-11
+Last updated: 2026-12-13
 
-Incremental upload files
-Upload only these files for the latest Open bills change:
+Incremental upload files for the Daily reconciliation update
+Upload only these files from the package to the matching paths on Hostinger:
 
-1. app/Http/Controllers/BillingController.php
-2. public_html/assets/index-D_0XSmNd.js
-3. public_html/index.html
+1. app/Http/Controllers/EndOfDayReportController.php
+2. public_html/assets/index-DxUJt-89.js
+3. public_html/assets/index-ClQDgyLu.css
+4. public_html/index.html
 
-Upload app/Http/Controllers/BillingController.php first, then the JavaScript bundle. Upload public_html/index.html last. The stylesheet is unchanged. Keep old hashed assets on the server.
+Upload the backend controller first, then both hashed frontend assets. Upload public_html/index.html last because it references the new assets. Keep old hashed assets on the server.
 
 What this update includes
+- The Daily reconciliation report combines payment transactions, procedure charges, and store sales in one section grouped by payment method. Each method group shows its total collected and links procedure payments to their billed procedures. Procedure bills without a payment recorded on the report date remain visible separately; visit reason is omitted. Receptionists can share either the PDF or an editable WhatsApp text report with method totals, insurance coverage, ortho assignments, same-day expenses, and an editable doctors-on-duty field. WhatsApp opens with the text prefilled; the receptionist chooses the chat and confirms sending. The API returns each payment's linked bill ID, bill amount, and procedure details; no database schema changes are required.
 - Assignment reports filter by the receptionist and dentist names displayed in the table and avoid duplicate rows caused by staff-branch joins. They show registration/consultation invoices and payments linked to each patient, even when the payment happened before assignment. These patient-level totals repeat for each assignment; fees from fully settled invoices are marked paid, while partial invoice payments are not assigned to a specific fee component. Dentist procedure billing remains a separate audit.
 - Both audits include balances, payment methods, transaction references, and receipt numbers. Receipt status confirms a stored record, not physical printing. New dentist procedure bills store their assignment ID; ambiguous legacy dentist bill matches are called out rather than attributed to the wrong visit.
 - Reports can export all assignments or the filtered results to Excel or a PDF print view. The table paginates in 50-row increments; exports include every row in the selected scope, not only the current page.

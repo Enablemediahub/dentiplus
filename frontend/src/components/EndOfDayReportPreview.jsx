@@ -1,5 +1,6 @@
 import React from 'react';
 import { downloadEndOfDayExcel, shareEndOfDayPdfViaWhatsApp } from '../lib/endOfDayExports';
+import { createDailyReportWhatsAppMessage, getPaymentProcedureGroups } from '../lib/endOfDayReport';
 
 function money(value) {
   return `GHS ${Number(value ?? 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -12,6 +13,24 @@ function methodLabel(method) {
     bank: 'Bank', bank_transfer: 'Bank Transfer', insurance: 'Insurance',
   };
   return labels[String(method ?? '').toLowerCase()] ?? method ?? 'Other';
+}
+
+function billTypeLabel(billType) {
+  const labels = {
+    procedure_charge: 'Procedure bill',
+    frontdesk_fees: 'Registration / consultation',
+    store_sale: 'Store sale',
+  };
+  return labels[String(billType ?? '').toLowerCase()] ?? billType ?? 'Payment';
+}
+
+function chargeDetails(row) {
+  const procedures = (row.procedures ?? [])
+    .map((item) => `${item.name} (${money(item.amount)})`)
+    .join('; ');
+  if (procedures) return procedures;
+  if (row.kind === 'store') return row.items || 'Store sale';
+  return row.billType === 'procedure_charge' ? 'Procedure details unavailable' : '—';
 }
 
 function ReportTable({ columns, rows, emptyLabel, footer }) {
@@ -35,7 +54,23 @@ function ReportTable({ columns, rows, emptyLabel, footer }) {
 export function EndOfDayReportPreview({ report, onClose, isAdmin = false }) {
   const [sharing, setSharing] = React.useState(false);
   const [shareFeedback, setShareFeedback] = React.useState('');
+  const [whatsappMessageOpen, setWhatsappMessageOpen] = React.useState(false);
+  const [doctorsOnDuty, setDoctorsOnDuty] = React.useState('');
+  const [whatsappMessage, setWhatsappMessage] = React.useState('');
   if (!report) return null;
+  const paymentProcedureGroups = getPaymentProcedureGroups(report);
+
+  function prepareWhatsAppMessage() {
+    setDoctorsOnDuty('');
+    setWhatsappMessage(createDailyReportWhatsAppMessage(report));
+    setWhatsappMessageOpen(true);
+    setShareFeedback('');
+  }
+
+  function updateDoctorsOnDuty(value) {
+    setDoctorsOnDuty(value);
+    setWhatsappMessage(createDailyReportWhatsAppMessage(report, value));
+  }
 
   async function shareOnWhatsApp() {
     setSharing(true);
@@ -56,7 +91,7 @@ export function EndOfDayReportPreview({ report, onClose, isAdmin = false }) {
     <div className="daily-report-backdrop daily-report-print-root" onClick={onClose} role="presentation">
       <section aria-labelledby="daily-report-title" aria-modal="true" className="daily-report-sheet" onClick={(event) => event.stopPropagation()} role="dialog">
         <div className="daily-report-actions">
-          <span>{isAdmin ? 'Review the report and export the records.' : 'Review the report, then send its PDF through WhatsApp.'}</span>
+          <span>{isAdmin ? 'Review the report and export the records.' : 'Share the report as a PDF or a WhatsApp message.'}</span>
           <div>
             <button className="ghost-button secondary-action--compact" onClick={onClose} type="button">Close preview</button>
             {isAdmin ? (
@@ -65,13 +100,47 @@ export function EndOfDayReportPreview({ report, onClose, isAdmin = false }) {
                 <button className="primary-button" onClick={() => window.print()} type="button">Download as PDF</button>
               </>
             ) : (
-              <button className="primary-button" disabled={sharing} onClick={shareOnWhatsApp} type="button">
-                {sharing ? 'Preparing PDF…' : 'Send via WhatsApp'}
-              </button>
+              <>
+                <button className="ghost-button secondary-action--compact" onClick={prepareWhatsAppMessage} type="button">Prepare WhatsApp message</button>
+                <button className="primary-button" disabled={sharing} onClick={shareOnWhatsApp} type="button">
+                  {sharing ? 'Preparing PDF…' : 'Send PDF via WhatsApp'}
+                </button>
+              </>
             )}
           </div>
         </div>
         {shareFeedback ? <p aria-live="polite" className="daily-report-share-feedback" role="status">{shareFeedback}</p> : null}
+        {whatsappMessageOpen && !isAdmin ? (
+          <section aria-label="WhatsApp message form" className="daily-report-whatsapp-form">
+            <label>
+              Doctors on duty
+              <input
+                onChange={(event) => updateDoctorsOnDuty(event.target.value)}
+                placeholder="Enter doctors on duty"
+                value={doctorsOnDuty}
+              />
+            </label>
+            <p className="daily-report-note">Review and edit the message before opening WhatsApp. WhatsApp will ask you to choose a chat and confirm sending.</p>
+            <label htmlFor="daily-report-whatsapp-message">WhatsApp message</label>
+            <textarea
+              id="daily-report-whatsapp-message"
+              onChange={(event) => setWhatsappMessage(event.target.value)}
+              rows={16}
+              value={whatsappMessage}
+            />
+            <div className="daily-report-whatsapp-actions">
+              <a
+                className="primary-button"
+                href={`https://wa.me/?text=${encodeURIComponent(whatsappMessage)}`}
+                rel="noreferrer"
+                target="_blank"
+              >
+                Open WhatsApp with message
+              </a>
+              <button className="ghost-button secondary-action--compact" onClick={() => setWhatsappMessageOpen(false)} type="button">Close message</button>
+            </div>
+          </section>
+        ) : null}
 
         <header className="daily-report-heading">
           <div>
@@ -96,32 +165,52 @@ export function EndOfDayReportPreview({ report, onClose, isAdmin = false }) {
         </section>
 
         <section className="daily-report-section">
-          <h2>Payment totals by method</h2>
-          <ReportTable
-            columns={[
-              { key: 'method', label: 'Method', render: (row) => methodLabel(row.method) },
-              { key: 'count', label: 'Transactions' },
-              { key: 'amount', label: 'Total', render: (row) => money(row.amount) },
-            ]}
-            emptyLabel="No patient payments were recorded for this date."
-            footer={<tr><th>Total collected</th><th>{report.paymentCollectionCount ?? report.payments.length}</th><th>{money(report.paymentCollectionTotal ?? report.paymentTotal)}</th></tr>}
-            rows={report.paymentTotals}
-          />
-        </section>
-
-        <section className="daily-report-section">
-          <h2>Payment transaction details</h2>
-          <ReportTable
-            columns={[
-              { key: 'time', label: 'Recorded' }, { key: 'receiptNumber', label: 'Receipt' },
-              { key: 'patientName', label: 'Patient' }, { key: 'folderId', label: 'Folder' },
-              { key: 'billType', label: 'Bill type' }, { key: 'method', label: 'Method' },
-              { key: 'transactionId', label: 'Transaction reference' },
-              { key: 'amount', label: 'Amount', render: (row) => money(row.amount) },
-            ]}
-            emptyLabel="No patient payment transactions were recorded."
-            rows={report.payments}
-          />
+          <h2>Payments and procedures by payment method</h2>
+          <p className="daily-report-note">Each method total includes patient payments and eDental Store sales. Bill amount is the original charge; amount received is the payment recorded in that transaction.</p>
+          {paymentProcedureGroups.groups.length ? paymentProcedureGroups.groups.map((group) => (
+            <div className="daily-report-payment-group" key={group.method}>
+              <h3>{methodLabel(group.method)} <span>{group.count} transactions · {money(group.amount)}</span></h3>
+              <ReportTable
+                columns={[
+                  { key: 'time', label: 'Recorded' },
+                  { key: 'receiptNumber', label: 'Receipt / sale', render: (row) => row.receiptNumber || (row.saleId ? `Sale ${row.saleId}` : '—') },
+                  { key: 'patientName', label: 'Patient / customer' },
+                  { key: 'folderId', label: 'Folder' },
+                  { key: 'billType', label: 'Charge type', render: (row) => billTypeLabel(row.billType) },
+                  { key: 'details', label: 'Procedure(s) / items', render: chargeDetails },
+                  { key: 'billAmount', label: 'Bill amount', render: (row) => row.billAmount == null ? '—' : money(row.billAmount) },
+                  { key: 'amount', label: 'Amount received', render: (row) => money(row.amount) },
+                  { key: 'transactionId', label: 'Reference' },
+                ]}
+                emptyLabel="No transactions were recorded for this method."
+                rows={group.transactions}
+              />
+            </div>
+          )) : (
+            <p className="daily-report-note">No patient payments or store sales were recorded for this date.</p>
+          )}
+          {paymentProcedureGroups.proceduresWithoutPayment.length ? (
+            <div className="daily-report-payment-group">
+              <h3>Procedure bills without a payment recorded today</h3>
+              <ReportTable
+                columns={[
+                  { key: 'time', label: 'Billed' },
+                  { key: 'patientName', label: 'Patient' },
+                  { key: 'folderId', label: 'Folder' },
+                  { key: 'dentistName', label: 'Dentist' },
+                  { key: 'procedures', label: 'Procedure(s)', render: (row) => chargeDetails({ ...row, billType: 'procedure_charge' }) },
+                  { key: 'amount', label: 'Bill amount', render: (row) => money(row.amount) },
+                  { key: 'status', label: 'Status' },
+                ]}
+                emptyLabel="No procedure bills without a payment were recorded."
+                rows={paymentProcedureGroups.proceduresWithoutPayment}
+              />
+            </div>
+          ) : null}
+          <p className="daily-report-payment-grand-total">
+            Total collected across payment methods: <strong>{money(report.paymentCollectionTotal ?? report.paymentTotal)}</strong>
+            {' '}· {report.paymentCollectionCount ?? report.payments.length} transactions
+          </p>
         </section>
 
         <section className="daily-report-section">
@@ -151,46 +240,19 @@ export function EndOfDayReportPreview({ report, onClose, isAdmin = false }) {
         </section>
 
         <section className="daily-report-section">
-          <h2>eDental Store sales</h2>
-          <ReportTable
-            columns={[
-              { key: 'time', label: 'Sold' }, { key: 'saleId', label: 'Sale ID' },
-              { key: 'items', label: 'Items' }, { key: 'method', label: 'Payment method', render: (row) => methodLabel(row.method) },
-              { key: 'transactionId', label: 'Reference' }, { key: 'amount', label: 'Total', render: (row) => money(row.amount) },
-            ]}
-            emptyLabel="No store sales were recorded."
-            rows={report.storeSales}
-          />
-        </section>
-
-        <section className="daily-report-section">
           <h2>Patients assigned to dentists</h2>
           <ReportTable
             columns={[
               { key: 'time', label: 'Assigned' }, { key: 'patientName', label: 'Patient' },
               { key: 'folderId', label: 'Folder' }, { key: 'dentistName', label: 'Dentist' },
-              { key: 'visitReason', label: 'Visit reason' }, { key: 'status', label: 'Status' },
+              { key: 'status', label: 'Status' },
             ]}
             emptyLabel="No patient assignments were recorded."
             rows={report.assignments}
           />
         </section>
 
-        <section className="daily-report-section">
-          <h2>Procedures charged</h2>
-          <ReportTable
-            columns={[
-              { key: 'time', label: 'Billed' }, { key: 'patientName', label: 'Patient' },
-              { key: 'folderId', label: 'Folder' }, { key: 'dentistName', label: 'Dentist' },
-              { key: 'procedures', label: 'Procedures', render: (row) => (row.procedures ?? []).map((item) => `${item.name} (${money(item.amount)})`).join('; ') || 'Procedure details unavailable' },
-              { key: 'amount', label: 'Bill total', render: (row) => money(row.amount) }, { key: 'status', label: 'Status' },
-            ]}
-            emptyLabel="No linked procedure bills were recorded on this date."
-            rows={report.procedures ?? []}
-          />
-        </section>
-
-        <footer className="daily-report-footer">Generated from Dentiplus records for the selected receptionist and date. Payment totals include patient payments and eDental Store sales.</footer>
+        <footer className="daily-report-footer">Generated from Dentiplus records for the selected receptionist and date. Procedure bills without a payment today are shown separately from collected payments.</footer>
       </section>
     </div>
   );

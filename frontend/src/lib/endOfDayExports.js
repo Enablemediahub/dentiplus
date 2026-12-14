@@ -1,3 +1,5 @@
+import { getPaymentProcedureGroups } from './endOfDayReport.js';
+
 function money(value) {
   return `GHS ${Number(value ?? 0).toFixed(2)}`;
 }
@@ -19,12 +21,71 @@ function methodLabel(value) {
   return labels[String(value ?? '').toLowerCase()] ?? String(value ?? 'Other');
 }
 
-function procedureText(item) {
-  return (item.procedures ?? []).map((line) => `${line.name} (${money(line.amount)})`).join('; ') || 'Procedure details unavailable';
+function chargeDetails(item) {
+  const procedures = (item.procedures ?? []).map((line) => `${line.name} (${money(line.amount)})`).join('; ');
+  if (procedures) return procedures;
+  if (item.kind === 'store') return item.items || 'Store sale';
+  return item.billType === 'procedure_charge' ? 'Procedure details unavailable' : '';
+}
+
+function billTypeLabel(billType) {
+  const labels = {
+    procedure_charge: 'Procedure bill',
+    frontdesk_fees: 'Registration / consultation',
+    store_sale: 'Store sale',
+  };
+  return labels[String(billType ?? '').toLowerCase()] ?? String(billType ?? 'Payment');
 }
 
 function reportSections(report) {
-  const paymentTotalRow = ['TOTAL COLLECTED', report.paymentCollectionCount ?? report.payments.length, Number(report.paymentCollectionTotal ?? report.paymentTotal ?? 0)];
+  const paymentProcedureGroups = getPaymentProcedureGroups(report);
+  const paymentProcedureRows = [[
+    'Recorded', 'Receipt / sale', 'Patient / folder', 'Charge type',
+    'Procedure(s) / items', 'Bill amount (GHS)', 'Amount received (GHS)', 'Reference',
+  ]];
+
+  paymentProcedureGroups.groups.forEach((group) => {
+    paymentProcedureRows.push([
+      `${methodLabel(group.method)} total — ${group.count} transactions`,
+      '', '', '', '', '', Number(group.amount.toFixed(2)), '',
+    ]);
+    group.transactions.forEach((item) => paymentProcedureRows.push([
+      item.time,
+      item.receiptNumber || (item.saleId ? `Sale ${item.saleId}` : ''),
+      `${item.patientName}${item.folderId ? ` (${item.folderId})` : ''}`,
+      billTypeLabel(item.billType),
+      chargeDetails(item),
+      item.billAmount == null ? '' : Number(item.billAmount),
+      Number(item.amount ?? 0),
+      item.transactionId,
+    ]));
+  });
+
+  if (paymentProcedureGroups.proceduresWithoutPayment.length) {
+    paymentProcedureRows.push(['Procedure bills without a payment recorded today', '', '', '', '', '', '', '']);
+    paymentProcedureGroups.proceduresWithoutPayment.forEach((item) => paymentProcedureRows.push([
+      item.time,
+      '',
+      `${item.patientName}${item.folderId ? ` (${item.folderId})` : ''}`,
+      'Procedure bill',
+      `${chargeDetails({ ...item, billType: 'procedure_charge' })}${item.dentistName ? ` — ${item.dentistName}` : ''}`,
+      Number(item.amount ?? 0),
+      0,
+      '',
+    ]));
+  }
+  paymentProcedureRows.push([
+    'TOTAL COLLECTED',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    Number(report.paymentCollectionTotal ?? report.paymentTotal ?? 0),
+    `${report.paymentCollectionCount ?? report.payments.length} transactions`,
+  ]);
+
   return [
     {
       title: 'Report summary',
@@ -39,21 +100,7 @@ function reportSections(report) {
         ['Procedure bills', (report.procedures ?? []).length],
       ],
     },
-    {
-      title: 'Payment totals by method',
-      rows: [
-        ['Payment method', 'Transactions', 'Amount (GHS)'],
-        ...(report.paymentTotals ?? []).map((item) => [methodLabel(item.method), item.count, Number(item.amount ?? 0)]),
-        paymentTotalRow,
-      ],
-    },
-    {
-      title: 'Payment transaction details',
-      rows: [
-        ['Time', 'Receipt', 'Patient', 'Folder', 'Bill type', 'Method', 'Reference', 'Amount (GHS)'],
-        ...report.payments.map((item) => [item.time, item.receiptNumber, item.patientName, item.folderId, item.billType, methodLabel(item.method), item.transactionId, Number(item.amount ?? 0)]),
-      ],
-    },
+    { title: 'Payments and procedures by payment method', rows: paymentProcedureRows },
     {
       title: 'Insurance coverage',
       rows: [
@@ -69,24 +116,10 @@ function reportSections(report) {
       ],
     },
     {
-      title: 'eDental Store sales',
-      rows: [
-        ['Time', 'Sale ID', 'Items', 'Payment method', 'Reference', 'Amount (GHS)'],
-        ...report.storeSales.map((item) => [item.time, item.saleId, item.items, methodLabel(item.method), item.transactionId, Number(item.amount ?? 0)]),
-      ],
-    },
-    {
       title: 'Patient assignments',
       rows: [
-        ['Time', 'Patient', 'Folder', 'Dentist', 'Visit reason', 'Status'],
-        ...report.assignments.map((item) => [item.time, item.patientName, item.folderId, item.dentistName, item.visitReason, item.status]),
-      ],
-    },
-    {
-      title: 'Procedures charged',
-      rows: [
-        ['Time', 'Patient', 'Folder', 'Dentist', 'Procedures and charges', 'Bill amount (GHS)', 'Status'],
-        ...(report.procedures ?? []).map((item) => [item.time, item.patientName, item.folderId, item.dentistName, procedureText(item), Number(item.amount ?? 0), item.status]),
+        ['Time', 'Patient', 'Folder', 'Dentist', 'Status'],
+        ...report.assignments.map((item) => [item.time, item.patientName, item.folderId, item.dentistName, item.status]),
       ],
     },
   ];
@@ -273,13 +306,6 @@ function buildPdfBlob(report) {
       });
       y += rowHeight;
     });
-    if (section.title === 'Payment totals by method') {
-      const totalRow = ['TOTAL COLLECTED', report.paymentCollectionCount ?? report.payments.length, money(report.paymentCollectionTotal ?? report.paymentTotal)];
-      const rowHeight = 20;
-      rect(margin, y, pageWidth - margin * 2, rowHeight, headerFill, border);
-      totalRow.forEach((cell, index) => text(cell, margin + index * colWidth + 5, y + 6, 7, navy, true));
-      y += rowHeight;
-    }
     y += 13;
   });
   finishPage();
